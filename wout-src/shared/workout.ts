@@ -1,6 +1,7 @@
 import { validProgressSettings, type ProgressGoal } from './progress-goals.ts';
 import type { BodyweightEntry } from './strength.ts';
 import { oneRepMax } from './strength.ts';
+import { validCustomExercises, type CustomExercise } from './custom-exercises.ts';
 export type Exercise = {
     id: string;
     name: string;
@@ -16,6 +17,8 @@ export type Exercise = {
     benchmarkEvidence?: { retrieved: string; communityLifts: number; note: string };
     benchmarks?: Record<string, number[]>;
     byBodyweight?: Record<string, number[][]>;
+    /** Present only on user-created exercises: explicit muscle credit and big-group choice. */
+    custom?: { primary: string[]; secondary: string[]; bigGroup: string };
 };
 export type SetRow = {
     id: string;
@@ -35,6 +38,8 @@ export type Session = {
     startedAt: number;
     finishedAt?: number;
     exercises: LoggedExercise[];
+    /** Optional free-text note for the workout. */
+    note?: string;
 };
 export type WorkoutState = {
     active: Session | null;
@@ -44,6 +49,7 @@ export type WorkoutState = {
     bodyweights?: BodyweightEntry[];
     progressGoals?: ProgressGoal[];
     progressSeries?: string[];
+    customExercises?: CustomExercise[];
     profile: {
         sex: 'male' | 'female';
         bodyweight: number | null;
@@ -95,8 +101,8 @@ export function rankExercises(catalog:Exercise[],state:WorkoutState,tab:string,q
 
 const finite = (n: unknown, max: number) => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= max;
 const short = (s: unknown, max = 200) => typeof s === 'string' && s.length > 0 && s.length <= max;
-function validSession(x: any): boolean { return x && short(x.id) && short(x.name) && finite(x.startedAt, 1e14) && (x.finishedAt === undefined || finite(x.finishedAt, 1e14)) && Array.isArray(x.exercises) && x.exercises.length <= 100 && x.exercises.every((e: any) => e && short(e.id) && short(e.exerciseId) && Array.isArray(e.sets) && e.sets.length <= 100 && e.sets.every((s: any) => s && short(s.id) && finite(s.weight, 3000) && finite(s.reps, 999) && Number.isInteger(s.reps) && typeof s.done === 'boolean' && (s.completedAt === undefined || finite(s.completedAt, 1e14)) && (!s.done || s.reps >= 1))); }
-export function validateState(x: any): x is WorkoutState { return !!(x && typeof x === 'object' && validProgressSettings(x) && (x.accessibleExercises === undefined || Array.isArray(x.accessibleExercises) && x.accessibleExercises.length <= 1000 && x.accessibleExercises.every((id:unknown) => short(id)) && new Set(x.accessibleExercises).size === x.accessibleExercises.length) && (x.active === null || validSession(x.active)) && Array.isArray(x.history) && x.history.length <= 5000 && x.history.every(validSession) && (x.bodyweights === undefined || Array.isArray(x.bodyweights) && x.bodyweights.length <= 20000 && x.bodyweights.every((e: any) => e && short(e.id) && finite(e.weight,1500) && e.weight > 0 && finite(e.recordedAt,1e14))) && Array.isArray(x.favorites) && x.favorites.length <= 500 && x.favorites.every((s: unknown) => short(s)) && x.profile && ['male', 'female'].includes(x.profile.sex) && (x.profile.bodyweight === null || finite(x.profile.bodyweight, 1500))); }
+function validSession(x: any): boolean { return x && short(x.id) && short(x.name) && finite(x.startedAt, 1e14) && (x.note === undefined || (typeof x.note === 'string' && x.note.length <= 2000)) && (x.finishedAt === undefined || finite(x.finishedAt, 1e14)) && Array.isArray(x.exercises) && x.exercises.length <= 100 && x.exercises.every((e: any) => e && short(e.id) && short(e.exerciseId) && Array.isArray(e.sets) && e.sets.length <= 100 && e.sets.every((s: any) => s && short(s.id) && finite(s.weight, 3000) && finite(s.reps, 999) && Number.isInteger(s.reps) && typeof s.done === 'boolean' && (s.completedAt === undefined || finite(s.completedAt, 1e14)) && (!s.done || s.reps >= 1))); }
+export function validateState(x: any): x is WorkoutState { return !!(x && typeof x === 'object' && validProgressSettings(x) && validCustomExercises(x.customExercises) && (x.accessibleExercises === undefined || Array.isArray(x.accessibleExercises) && x.accessibleExercises.length <= 1000 && x.accessibleExercises.every((id:unknown) => short(id)) && new Set(x.accessibleExercises).size === x.accessibleExercises.length) && (x.active === null || validSession(x.active)) && Array.isArray(x.history) && x.history.length <= 5000 && x.history.every(validSession) && (x.bodyweights === undefined || Array.isArray(x.bodyweights) && x.bodyweights.length <= 20000 && x.bodyweights.every((e: any) => e && short(e.id) && finite(e.weight,1500) && e.weight > 0 && finite(e.recordedAt,1e14))) && Array.isArray(x.favorites) && x.favorites.length <= 500 && x.favorites.every((s: unknown) => short(s)) && x.profile && ['male', 'female'].includes(x.profile.sex) && (x.profile.bodyweight === null || finite(x.profile.bodyweight, 1500))); }
 export function sessionStats(session: Session | null) { const sets = session?.exercises.flatMap(e => e.sets).filter(s => s.done) ?? []; return { sets: sets.length, volume: sets.reduce((n, s) => n + s.weight * s.reps, 0), exercises: session?.exercises.length ?? 0, total: session?.exercises.reduce((n, e) => n + e.sets.length, 0) ?? 0 }; }
 export const estimatedMax = oneRepMax;
 export const levels = ['Beginner', 'Novice', 'Intermediate', 'Advanced', 'Elite'];

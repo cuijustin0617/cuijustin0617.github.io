@@ -12,6 +12,8 @@ import { MusclesTab } from './Muscles.tsx';
 import { WeightTab } from './Weight.tsx';
 import { GoalsTab } from './Goals.tsx';
 import { BentoStrength } from './BentoStrength.tsx';
+import { StrengthGrid, ViewToggle, useStrengthView } from '../components/StrengthGrid.tsx';
+import { bwFromDisplay, bwStep, bwToDisplay, fmtBw, getBwUnit, useBwUnit } from '../lib/units.ts';
 import { getStyle } from '../lib/theme.ts';
 
 const TABS = [['weight', 'Weight'], ['strength', 'Strength'], ['muscles', 'Muscles'], ['goals', 'Goals']] as const;
@@ -53,6 +55,7 @@ function StrengthTab() {
   const bw = latestBodyweight(state);
   const sexLabel = state.profile.sex === 'male' ? 'Men' : 'Women';
   const [draft, setDraft] = useState(0);
+  const [view, setView] = useStrengthView();
 
   if (!bw) {
     return (
@@ -67,7 +70,22 @@ function StrengthTab() {
     );
   }
 
-  if (getStyle() === 'bento' && board.ranked.length) return <BentoStrength board={board} bw={bw} sexLabel={sexLabel} />;
+  const toggle = board.ranked.length > 0 && (
+    <div className="row" style={{ justifyContent: 'space-between', padding: '0 4px' }}>
+      <span className="small muted">{board.ranked.length} ranked lift{board.ranked.length === 1 ? '' : 's'} · {sexLabel.toLowerCase()} at {fmtBw(bw, 0)}</span>
+      <ViewToggle view={view} onChange={setView} />
+    </div>
+  );
+  if (view === 'grid' && board.ranked.length) {
+    return (
+      <>
+        {toggle}
+        <StrengthGrid ranked={board.ranked} sexLabel={sexLabel} />
+        {board.unranked.length > 0 && <div className="tiny muted" style={{ padding: '0 4px' }}>Not ranked: {board.unranked.map(u => u.exercise.name).join(', ')}</div>}
+      </>
+    );
+  }
+  if (getStyle() === 'bento' && board.ranked.length) return <>{toggle}<BentoStrength board={board} bw={bw} sexLabel={sexLabel} /></>;
 
   const percentileRows = board.ranked.filter(r => r.rankingKind === 'percentile');
   const top = percentileRows[0];
@@ -80,8 +98,9 @@ function StrengthTab() {
 
   return (
     <>
+      {toggle}
       <div className="row small muted" style={{ padding: '0 4px', justifyContent: 'space-between' }}>
-        <span>Compared with {sexLabel.toLowerCase()} at {lb(bw, 0)} lb bodyweight</span>
+        <span>Compared with {sexLabel.toLowerCase()} at {fmtBw(bw, 0)} bodyweight</span>
         <a href="#/profile" className="btn sm ghost" style={{ textDecoration: 'none' }}>Change</a>
       </div>
       {top && (

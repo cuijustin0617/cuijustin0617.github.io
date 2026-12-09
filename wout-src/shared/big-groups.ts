@@ -16,7 +16,9 @@ export const BIG_GROUPS: { id: BigGroupId; name: string; muscles: Muscle[]; star
 ];
 
 /** Which big group an exercise trains, or null (smaller muscles, accessories, other patterns). */
-export function bigGroupOf(exercise: Pick<Exercise, 'name'>): BigGroupId | null {
+export function bigGroupOf(exercise: Pick<Exercise, 'name'> & { custom?: Exercise['custom'] }): BigGroupId | null {
+  const choice = exercise.custom?.bigGroup;
+  if (choice && choice !== 'auto') return choice === 'none' ? null : (choice as BigGroupId);
   const n = exercise.name.toLowerCase();
   // Heavy chest: any bench press (incl. machine chest press), dips, chest flies.
   if (/reverse fly|rear delt/.test(n)) return null;

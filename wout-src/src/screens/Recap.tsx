@@ -6,6 +6,7 @@ import { goalTime } from '../../shared/progress-goals.ts';
 import { useWout } from '../lib/store.tsx';
 import { go } from '../lib/hooks.ts';
 import { dayLabel, lb, shortDate, whole } from '../lib/format.ts';
+import { bwFromDisplay, bwStep, bwToDisplay, fmtBw, getBwUnit, useBwUnit } from '../lib/units.ts';
 import { Icon, type IconName } from '../components/Icon.tsx';
 
 const name = (id: string) => exerciseById.get(id)?.name ?? 'Exercise';
@@ -81,7 +82,7 @@ function Shell({ tone, kicker, icon, index, total, children }: { tone: string; k
   );
 }
 
-function CardView({ card: c, index, total, session }: { card: RecapCard; index: number; total: number; session: Parameters<typeof sessionTitle>[0] }) {
+function CardView({ card: c, index, total, session }: { card: RecapCard; index: number; total: number; session: Parameters<typeof sessionTitle>[0] & { note?: string } }) {
   const p = { index, total };
   switch (c.kind) {
     case 'summary':
@@ -101,6 +102,7 @@ function CardView({ card: c, index, total, session }: { card: RecapCard; index: 
               </div>
             ))}
           </div>
+          {session.note && <div className="rc-note-box">“{session.note.length > 140 ? session.note.slice(0, 140) + '…' : session.note}”</div>}
           <div className="rc-foot">{c.records ? `${c.records} record${c.records === 1 ? '' : 's'} · swipe for details →` : total > 1 ? 'Swipe for more →' : 'Keep showing up — records follow.'}</div>
         </Shell>
       );
@@ -109,7 +111,7 @@ function CardView({ card: c, index, total, session }: { card: RecapCard; index: 
         <Shell tone="bold" kicker="Level up" icon="milestone" {...p}>
           <div className="rc-name" style={{ marginTop: 20 }}>{name(c.exerciseId)}</div>
           <div className="rc-levels">{c.from} <span>→</span><br />{c.to}</div>
-          {c.rating.kind !== 'tier' && <div className="rc-note">Stronger than {pctText(c.rating.value)}% of {c.refBw ? `lifters at ${lb(c.refBw, 0)} lb` : 'lifters'} in the community data{c.rating.kind === 'proxy' ? ' (machine estimate)' : ''}.</div>}
+          {c.rating.kind !== 'tier' && <div className="rc-note">Stronger than {pctText(c.rating.value)}% of {c.refBw ? `lifters at ${fmtBw(c.refBw, 0)}` : 'lifters'} in the community data{c.rating.kind === 'proxy' ? ' (machine estimate)' : ''}.</div>}
           {c.rating.kind === 'tier' && <div className="rc-note">Provisional tier from machine-family standards.</div>}
           {c.next && <div className="rc-panel">Next: {c.next.level} at {lb(c.next.e1rm, 0)} lb est. 1RM <span style={{ opacity: 0.75 }}>(+{lb(c.next.gap, 0)} lb)</span></div>}
         </Shell>
@@ -123,7 +125,7 @@ function CardView({ card: c, index, total, session }: { card: RecapCard; index: 
           <div className="rc-sub">{pctText(c.fromPct)}% → {pctText(c.toPct)}% {c.sinceLabel === 'since your first log' ? `since your first log (${c.days} days)` : `in ${c.days} days`}</div>
           <div className="rc-panel">
             <div className="rc-jumpbar"><div style={{ width: c.fromPct + '%' }} /><div className="gain" style={{ left: c.fromPct + '%', width: (c.toPct - c.fromPct) + '%' }} /></div>
-            <div className="tiny" style={{ marginTop: 6, opacity: 0.8 }}>{c.sinceLabel === 'since your first log' ? `Compared with your first logged best (${c.days} days ago)` : `Compared with your best-to-date as of ${c.days} days ago`}, at {lb(c.refBw, 0)} lb bodyweight{c.estimate ? ' · machine estimate' : ''}.</div>
+            <div className="tiny" style={{ marginTop: 6, opacity: 0.8 }}>{c.sinceLabel === 'since your first log' ? `Compared with your first logged best (${c.days} days ago)` : `Compared with your best-to-date as of ${c.days} days ago`}, at {fmtBw(c.refBw, 0)} bodyweight{c.estimate ? ' · machine estimate' : ''}.</div>
           </div>
         </Shell>
       );

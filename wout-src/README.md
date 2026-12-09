@@ -61,6 +61,25 @@ Mutating requests must carry a same-host `Origin`. State is validated with the r
 
 Edits apply instantly and are saved after ~0.6 s. Offline edits stay on the device and retry when the network or tab focus returns. If another device saved first (409), a banner offers **Use cloud** or **Keep this device**. The rest timer is device-local and is not part of the export.
 
+## AI assistant (OpenRouter, optional)
+
+The app is ready for an LLM but ships with it off. Until it's connected, the ✦ button on the
+suggested workout copies your question plus your recent workouts (no name or email) to paste into
+any AI chat.
+
+How it connects: the browser never holds an API key. It sends OpenAI-compatible chat messages to
+`supabase/functions/ai`, a Supabase Edge Function that checks the user is signed in, adds your
+OpenRouter key and forwards to `https://openrouter.ai/api/v1/chat/completions`.
+
+1. Install the Supabase CLI and log in.
+2. From this folder: `supabase functions deploy ai --project-ref <project-ref>`
+3. `supabase secrets set OPENROUTER_API_KEY=<key> OPENROUTER_MODEL=<model id from openrouter.ai/models>`
+4. In `wout/config.min.js` add `ai: { endpoint: "supabase" },` (or the https URL of your own proxy).
+
+Code: `src/lib/ai.ts` (client), `shared/ai-context.ts` (what gets sent), `src/components/AiSheet.tsx` (UI).
+The model is chosen on the server, so users can't switch to a pricier one; requests are capped at
+20 messages / 24k characters and `AI_MAX_TOKENS` (default 700) output tokens.
+
 ## Migrating your data
 
 Sign in, open **Profile → Import workouts**, and choose the `wout-workouts.json` you exported from the original app. IDs, ordering and timestamps are preserved; all derived values are recomputed.

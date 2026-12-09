@@ -32,6 +32,9 @@ const paths = {
   milestone: 'M12 3l2.6 5.6 6 .7-4.5 4.1 1.3 6L12 16.4 6.6 19.4l1.3-6L3.4 9.3l6-.7z',
   volume: 'M4 20h16M6 16v-4M10 16V8M14 16v-6M18 16V5',
   flame: 'M12 3c.8 3.4 5 5.3 5 10a5 5 0 01-10 0c0-2.4 1.3-3.9 2.4-4.9.2 1.9 1.3 2.9 2.4 2.9-1-2.4-.9-5 .2-8z',
+  shuffle: 'M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5',
+  sparkle: 'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z',
+  copy: 'M9 9h10v11H9zM5 15V4h10',
 } as const;
 
 export type IconName = keyof typeof paths;

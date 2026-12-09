@@ -7,12 +7,15 @@ import { exportWorkouts, useImportWorkouts } from '../lib/importExport.ts';
 import { ago, lb } from '../lib/format.ts';
 import { NumberInput } from '../components/ExerciseCard.tsx';
 import { Icon } from '../components/Icon.tsx';
+import { UnitSwitch } from '../components/UnitSwitch.tsx';
+import { bwFromDisplay, bwToDisplay, fmtBw, useBwUnit } from '../lib/units.ts';
 
 const SYNC_LABEL = { saved: 'All changes synced', saving: 'Saving…', pending: 'Saving soon…', offline: 'Offline · saved on this device', conflict: 'Needs your choice', error: 'Sync paused' } as const;
 
 export function ProfileScreen() {
   const { user, state, update, sync, syncMessage, revision, lastSaved, signOut, toast, restDefault, setRestDefault } = useWout();
   const bw = latestBodyweight(state);
+  const unit = useBwUnit();
   const [weight, setWeight] = useState(bw ?? 0);
   const [bento, setBento] = useState(getStyle() === 'bento');
   const toggleBento = () => { const next = !bento; setBento(next); setStyle(next ? 'bento' : 'expressive'); };
@@ -56,10 +59,11 @@ export function ProfileScreen() {
           ))}
         </div>
         <div className="row">
-          <NumberInput className="input" value={weight} onCommit={setWeight} label="Bodyweight in pounds" max={1500} />
+          <NumberInput key={unit} className="input" value={Math.round(bwToDisplay(weight) * 10) / 10} onCommit={n => setWeight(bwFromDisplay(n))} label={`Bodyweight in ${unit === 'kg' ? 'kilograms' : 'pounds'}`} max={unit === 'kg' ? 680 : 1500} />
+          <UnitSwitch />
           <button className="btn primary" disabled={!weight} onClick={() => update(s => logBodyweight(s, weight)) && toast('Bodyweight logged')}>Log bodyweight</button>
         </div>
-        <div className="tiny muted">Current: {bw ? `${lb(bw)} lb` : 'not set'}. Percentiles use community strength standards without age adjustment.</div>
+        <div className="tiny muted">Current: {bw ? fmtBw(bw) : 'not set'}. Percentiles use community strength standards without age adjustment.</div>
       </section>
 
       <div className="section-label">Appearance</div>

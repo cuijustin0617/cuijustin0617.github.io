@@ -140,6 +140,13 @@ export const api = {
   canResetPassword: kind === 'supabase',
   urlError,
   get recoveryMode() { return recoveryMode; },
+  /** Headers that authenticate the signed-in user to our own endpoints (e.g. the AI function). */
+  async authHeaders(): Promise<Record<string, string>> {
+    if (kind !== 'supabase') return {};
+    const session = await supa.session();
+    if (!session) throw new ApiError('Sign in again to use AI.', 401);
+    return { authorization: `Bearer ${session.access_token}`, apikey: config.supabaseAnonKey! };
+  },
   login: (email: string, password: string) => (kind === 'supabase' ? supa.login(email, password) : server.login(email, password)),
   signup: (name: string, email: string, password: string) => (kind === 'supabase' ? supa.signup(name, email, password) : server.signup(name, email, password)),
   logout: () => (kind === 'supabase' ? supa.logout() : server.logout()),

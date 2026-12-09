@@ -7,6 +7,7 @@ import { lb, signedLb } from '../lib/format.ts';
 import { FEATURED_MAX, pickFeatured, useFeaturedLifts } from '../lib/featured.ts';
 import { LiftDetails, type Ranked } from '../components/LiftRow.tsx';
 import { Sheet } from '../components/Sheet.tsx';
+import { bwFromDisplay, bwStep, bwToDisplay, fmtBw, getBwUnit, useBwUnit } from '../lib/units.ts';
 import { Icon } from '../components/Icon.tsx';
 
 type Board = ReturnType<typeof strengthLeaderboard>;
@@ -36,7 +37,7 @@ export function BentoStrength({ board, bw, sexLabel }: { board: Board; bw: numbe
       {top && (
         <button className="bento-top" onClick={() => setDetail(top)}>
           <div className="grow" style={{ minWidth: 0 }}>
-            <div className="bento-kicker">{chosen?.length ? 'Featured' : 'Top lift'} · {sexLabel.toLowerCase()} at {lb(bw, 0)} lb</div>
+            <div className="bento-kicker">{chosen?.length ? 'Featured' : 'Top lift'} · {sexLabel.toLowerCase()} at {fmtBw(bw, 0)}</div>
             <div className="bento-top-name">{top.exercise.name}</div>
             <div className="small muted">{maxText(top)} · est. 1RM</div>
             <span className="bento-pill">{top.percentile.level}</span>

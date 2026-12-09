@@ -14,6 +14,7 @@ import { exerciseById } from '../../shared/catalog.ts';
 import { ProfileButton, repeatSession } from './Workout.tsx';
 import { useRecordSummaries } from './Recap.tsx';
 import { RecordBadges } from '../components/RecordBadges.tsx';
+import { NoteField } from '../components/NoteField.tsx';
 
 /** Latest timestamp in a session (start, finish or any set). */
 function latestTime(s: Session) {
@@ -105,6 +106,7 @@ export function HistoryScreen() {
                           <span className="muted" style={{ flexShrink: 0 }}>{e.sets.map(x => `${lb(x.weight)}×${x.reps}`).join('  ')}</span>
                         </div>
                       ))}
+                      {s.note && <div className="history-note">{s.note}</div>}
                       <div className="row" style={{ gap: 6, marginTop: 8 }}>
                         <button className="btn sm primary" onClick={() => go('recap/' + s.id)}>Open cards</button>
                         <button className="btn sm tonal" onClick={() => repeat(s)}><Icon name="repeat" size={15} />Repeat</button>
@@ -152,6 +154,7 @@ function SessionEditor({ id, onClose }: { id: string; onClose: () => void }) {
           onMove={dir => edit(s => { const list = [...s.exercises], j = i + dir; [list[i], list[j]] = [list[j], list[i]]; return { ...s, exercises: list }; })} />
       ))}
       <button className="btn tonal" onClick={() => setPicking(true)}><Icon name="plus" size={16} stroke={2.6} />Add exercise</button>
+      <NoteField value={session.note} onSave={note => edit(s => { const { note: _old, ...rest } = s; return note ? { ...rest, note } : rest; })} />
       <p className="tiny muted">Sets with at least one rep count as completed. Changes save automatically.</p>
       {picking && <ExercisePicker onClose={() => setPicking(false)} onPick={exerciseId => {
         // Historical sets get a completion time on the session's day.

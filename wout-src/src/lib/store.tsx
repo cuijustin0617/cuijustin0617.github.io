@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { validateState, type WorkoutState } from '../../shared/workout.ts';
 import { readPending, type AccountUser } from '../../shared/sync.ts';
+import { setCustomExercises } from '../../shared/catalog.ts';
 import { api, ApiError } from './api.ts';
 
 export type SyncStatus = 'saved' | 'saving' | 'pending' | 'offline' | 'conflict' | 'error';
@@ -221,6 +222,9 @@ export function WoutProvider({ user, initial, children, onSignedOut }: {
     }, Math.max(0, left));
     return () => window.clearTimeout(t);
   }, [rest, toast]);
+
+  // Keep the shared catalog in step with this account's custom exercises (before children render).
+  setCustomExercises(state.customExercises);
 
   const value = useMemo<Ctx>(() => ({
     user, state, revision, sync, syncMessage, lastSaved, update, resolveConflict, signOut, toast, toasts, dismissToast,

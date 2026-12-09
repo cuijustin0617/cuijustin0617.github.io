@@ -4,94 +4,427 @@
   "title": "Wout workout export",
   "type": "object",
   "additionalProperties": false,
-  "required": ["active", "history", "favorites", "profile"],
+  "required": [
+    "active",
+    "history",
+    "favorites",
+    "profile"
+  ],
   "properties": {
-    "active": { "oneOf": [{ "$ref": "#/$defs/session" }, { "type": "null" }] },
-    "history": { "type": "array", "maxItems": 5000, "items": { "$ref": "#/$defs/session" } },
-    "favorites": { "type": "array", "maxItems": 500, "uniqueItems": true, "items": { "$ref": "#/$defs/id" } },
-    "accessibleExercises": { "type": "array", "maxItems": 1000, "uniqueItems": true, "items": { "$ref": "#/$defs/id" } },
-    "bodyweights": { "type": "array", "maxItems": 20000, "items": { "$ref": "#/$defs/bodyweight" } },
-    "progressGoals": { "type": "array", "maxItems": 3, "items": { "$ref": "#/$defs/progressGoal" } },
-    "progressSeries": { "type": "array", "maxItems": 1000, "uniqueItems": true, "items": { "$ref": "#/$defs/id" } },
+    "active": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/session"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "history": {
+      "type": "array",
+      "maxItems": 5000,
+      "items": {
+        "$ref": "#/$defs/session"
+      }
+    },
+    "favorites": {
+      "type": "array",
+      "maxItems": 500,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/id"
+      }
+    },
+    "accessibleExercises": {
+      "type": "array",
+      "maxItems": 1000,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/id"
+      }
+    },
+    "bodyweights": {
+      "type": "array",
+      "maxItems": 20000,
+      "items": {
+        "$ref": "#/$defs/bodyweight"
+      }
+    },
+    "progressGoals": {
+      "type": "array",
+      "maxItems": 3,
+      "items": {
+        "$ref": "#/$defs/progressGoal"
+      }
+    },
+    "progressSeries": {
+      "type": "array",
+      "maxItems": 1000,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/id"
+      }
+    },
     "profile": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["sex", "bodyweight"],
+      "required": [
+        "sex",
+        "bodyweight"
+      ],
       "properties": {
-        "sex": { "enum": ["male", "female"] },
-        "bodyweight": { "oneOf": [{ "type": "number", "minimum": 0, "maximum": 1500 }, { "type": "null" }] }
+        "sex": {
+          "enum": [
+            "male",
+            "female"
+          ]
+        },
+        "bodyweight": {
+          "oneOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1500
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
       }
+    },
+    "customExercises": {
+      "type": "array",
+      "maxItems": 200,
+      "items": {
+        "$ref": "#/$defs/customExercise"
+      },
+      "description": "User-created exercises (added by the new Wout app)."
     }
   },
   "$defs": {
-    "id": { "type": "string", "minLength": 1, "maxLength": 200 },
-    "timestamp": { "type": "number", "minimum": 0, "maximum": 100000000000000 },
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "timestamp": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 100000000000000
+    },
     "set": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "weight", "reps", "done"],
+      "required": [
+        "id",
+        "weight",
+        "reps",
+        "done"
+      ],
       "properties": {
-        "id": { "$ref": "#/$defs/id" },
-        "weight": { "type": "number", "minimum": 0, "maximum": 3000 },
-        "reps": { "type": "integer", "minimum": 0, "maximum": 999 },
-        "done": { "type": "boolean" },
-        "completedAt": { "$ref": "#/$defs/timestamp" }
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "weight": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 3000
+        },
+        "reps": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 999
+        },
+        "done": {
+          "type": "boolean"
+        },
+        "completedAt": {
+          "$ref": "#/$defs/timestamp"
+        }
       },
-      "allOf": [{ "if": { "properties": { "done": { "const": true } }, "required": ["done"] }, "then": { "properties": { "reps": { "minimum": 1 } } } }]
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "done": {
+                "const": true
+              }
+            },
+            "required": [
+              "done"
+            ]
+          },
+          "then": {
+            "properties": {
+              "reps": {
+                "minimum": 1
+              }
+            }
+          }
+        }
+      ]
     },
     "loggedExercise": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "exerciseId", "sets"],
+      "required": [
+        "id",
+        "exerciseId",
+        "sets"
+      ],
       "properties": {
-        "id": { "$ref": "#/$defs/id" },
-        "exerciseId": { "$ref": "#/$defs/id" },
-        "sets": { "type": "array", "maxItems": 100, "items": { "$ref": "#/$defs/set" } }
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "exerciseId": {
+          "$ref": "#/$defs/id"
+        },
+        "sets": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/$defs/set"
+          }
+        }
       }
     },
     "session": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "name", "startedAt", "exercises"],
+      "required": [
+        "id",
+        "name",
+        "startedAt",
+        "exercises"
+      ],
       "properties": {
-        "id": { "$ref": "#/$defs/id" },
-        "name": { "type": "string", "minLength": 1, "maxLength": 200 },
-        "startedAt": { "$ref": "#/$defs/timestamp" },
-        "finishedAt": { "$ref": "#/$defs/timestamp" },
-        "exercises": { "type": "array", "maxItems": 100, "items": { "$ref": "#/$defs/loggedExercise" } }
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "startedAt": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "finishedAt": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "exercises": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/$defs/loggedExercise"
+          }
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 2000,
+          "description": "Optional free-text workout note (added by the new Wout app)."
+        }
       }
     },
     "bodyweight": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "weight", "recordedAt"],
+      "required": [
+        "id",
+        "weight",
+        "recordedAt"
+      ],
       "properties": {
-        "id": { "$ref": "#/$defs/id" },
-        "weight": { "type": "number", "exclusiveMinimum": 0, "maximum": 1500 },
-        "recordedAt": { "$ref": "#/$defs/timestamp" }
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "weight": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1500
+        },
+        "recordedAt": {
+          "$ref": "#/$defs/timestamp"
+        }
       }
     },
     "liftGoal": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["exerciseId", "weight", "reps"],
+      "required": [
+        "exerciseId",
+        "weight",
+        "reps"
+      ],
       "properties": {
-        "exerciseId": { "$ref": "#/$defs/id" },
-        "weight": { "type": "number", "minimum": 0, "maximum": 3000 },
-        "reps": { "enum": [1, 5, 8] }
+        "exerciseId": {
+          "$ref": "#/$defs/id"
+        },
+        "weight": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 3000
+        },
+        "reps": {
+          "enum": [
+            1,
+            5,
+            8
+          ]
+        }
       }
     },
     "progressGoal": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["date", "lifts"],
+      "required": [
+        "date",
+        "lifts"
+      ],
       "properties": {
-        "date": { "type": "string", "format": "date" },
-        "bodyweight": { "type": "number", "exclusiveMinimum": 0, "maximum": 1500 },
-        "lifts": { "type": "array", "maxItems": 1000, "items": { "$ref": "#/$defs/liftGoal" } }
+        "date": {
+          "type": "string",
+          "format": "date"
+        },
+        "bodyweight": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1500
+        },
+        "lifts": {
+          "type": "array",
+          "maxItems": 1000,
+          "items": {
+            "$ref": "#/$defs/liftGoal"
+          }
+        }
       },
-      "anyOf": [{ "required": ["bodyweight"] }, { "properties": { "lifts": { "minItems": 1 } } }]
+      "anyOf": [
+        {
+          "required": [
+            "bodyweight"
+          ]
+        },
+        {
+          "properties": {
+            "lifts": {
+              "minItems": 1
+            }
+          }
+        }
+      ]
+    },
+    "customExercise": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "category",
+        "bodypart",
+        "primary",
+        "secondary",
+        "bigGroup"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^custom-[\\w-]{1,80}$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "category": {
+          "enum": [
+            "Barbell",
+            "Dumbbell",
+            "Machine",
+            "Cable",
+            "Bodyweight"
+          ]
+        },
+        "bodypart": {
+          "enum": [
+            "Chest",
+            "Back",
+            "Shoulders",
+            "Legs",
+            "Biceps",
+            "Triceps",
+            "Forearms",
+            "Core",
+            "Whole Body"
+          ]
+        },
+        "primary": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 3,
+          "items": {
+            "enum": [
+              "trapezius",
+              "deltoids",
+              "chest",
+              "upper-back",
+              "serratus",
+              "biceps",
+              "triceps",
+              "forearm",
+              "abs",
+              "obliques",
+              "lower-back",
+              "gluteal",
+              "quadriceps",
+              "hamstring",
+              "adductors",
+              "hip-flexors",
+              "calves",
+              "tibialis"
+            ]
+          }
+        },
+        "secondary": {
+          "type": "array",
+          "maxItems": 4,
+          "items": {
+            "enum": [
+              "trapezius",
+              "deltoids",
+              "chest",
+              "upper-back",
+              "serratus",
+              "biceps",
+              "triceps",
+              "forearm",
+              "abs",
+              "obliques",
+              "lower-back",
+              "gluteal",
+              "quadriceps",
+              "hamstring",
+              "adductors",
+              "hip-flexors",
+              "calves",
+              "tibialis"
+            ]
+          }
+        },
+        "bigGroup": {
+          "enum": [
+            "auto",
+            "chest",
+            "vertical-back",
+            "horizontal-back",
+            "hamstrings",
+            "quads",
+            "none"
+          ]
+        }
+      }
     }
   }
 }
-

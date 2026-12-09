@@ -45,6 +45,7 @@ export function exerciseTrend(state:WorkoutState, exercise:Exercise, metric:Tren
 // Movement-based estimates for Wout's existing catalogue. No exercise catalogue is imported.
 // Primary movers receive 1 set; supporting movers receive 0.5. Not a recovery model.
 export function exerciseMuscles(exercise:Exercise):Partial<Record<Muscle,number>> {
+ if(exercise.custom) return Object.fromEntries([...exercise.custom.secondary.map(m=>[m,.5]),...exercise.custom.primary.map(m=>[m,1])]) as Partial<Record<Muscle,number>>;
  const n=exercise.name.toLowerCase();
  const load=(primary:Muscle[],secondary:Muscle[]=[])=>Object.fromEntries([...secondary.map(m=>[m,.5]),...primary.map(m=>[m,1])]) as Partial<Record<Muscle,number>>;
  if(/calf|calves/.test(n)) return load(['calves']);

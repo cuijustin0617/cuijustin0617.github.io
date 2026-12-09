@@ -3,6 +3,7 @@ import { addExercise, beginSession, finishSession, getPreviousSets, sessionStats
 import { addAccessibleExercise, suggestExercises } from '../../shared/recommendations.ts';
 import { rankBigGroups, type BigGroupStatus } from '../../shared/big-groups.ts';
 import { BigGroupsCard } from '../components/BigGroups.tsx';
+import { RoutineCard } from '../components/RoutineCard.tsx';
 import { DEFAULT_SESSION_NAME, isAutoName, pastSessionTitle, sessionSummary, sessionTitle } from '../../shared/session-title.ts';
 import { exerciseById } from '../../shared/catalog.ts';
 import { latestBodyweight } from '../../shared/strength.ts';
@@ -11,6 +12,7 @@ import { go, useCatalog, useNow } from '../lib/hooks.ts';
 import { ago, dayLabel, whole } from '../lib/format.ts';
 import { ExerciseCard, Menu } from '../components/ExerciseCard.tsx';
 import { useImportWorkouts } from '../lib/importExport.ts';
+import { NoteField } from '../components/NoteField.tsx';
 import { Icon } from '../components/Icon.tsx';
 
 export function repeatSession(state: WorkoutState, session: Session): WorkoutState {
@@ -95,6 +97,7 @@ export function WorkoutScreen({ onAddExercise, onFinished }: { onAddExercise: ()
           })} />
       ))}
       <button className="btn tonal block" onClick={onAddExercise}><Icon name="plus" size={18} stroke={2.6} />Add exercise</button>
+      <NoteField value={active.note} onSave={note => editActive(s => { const { note: _old, ...rest } = s; return note ? { ...rest, note } : rest; })} />
     </>
   );
 }
@@ -169,6 +172,7 @@ function IdleWorkout({ groups, onAdd }: { groups: BigGroupStatus[]; onAdd: (id: 
             onChange={e => { const f = e.target.files?.[0]; if (f) void importWorkouts(f); e.target.value = ''; }} />
         </section>
       )}
+      <RoutineCard />
       {recent.length > 0 && (
         <>
           <div className="section-label">Repeat a workout</div>

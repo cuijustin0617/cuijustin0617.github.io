@@ -3,6 +3,7 @@ import type { strengthLeaderboard } from '../../shared/strength.ts';
 import { levels } from '../../shared/workout.ts';
 import { isAddedWeight } from '../../shared/strength.ts';
 import { equipmentKind } from '../../shared/equipment.ts';
+import { bwFromDisplay, bwStep, bwToDisplay, fmtBw, getBwUnit, useBwUnit } from '../lib/units.ts';
 import { lb, shortDate, signedLb } from '../lib/format.ts';
 
 export type Ranked = ReturnType<typeof strengthLeaderboard>['ranked'][number];
@@ -69,9 +70,9 @@ export function LiftDetails({ r, sexLabel }: { r: Ranked; sexLabel: string }) {
           </div>
           <div className="lift-notes">
             <div>
-              {tier ? 'Tier' : '1RM'} anchors in lb{perHand ? ' per hand' : ''}{added ? ' of added load' : ''} for {sexLabel.toLowerCase()} at {lb(r.referenceBodyweight, 0)} lb bodyweight.
+              {tier ? 'Tier' : '1RM'} anchors in lb{perHand ? ' per hand' : ''}{added ? ' of added load' : ''} for {sexLabel.toLowerCase()} at {fmtBw(r.referenceBodyweight, 0)} bodyweight.
               {r.clamped && ' Your bodyweight is outside the published table, so the nearest row is used.'}
-              {added && r.trainingBodyweight !== null && ` Estimated from ${lb(r.set.weight)} lb added + ${lb(r.trainingBodyweight, 0)} lb bodyweight on ${shortDate(r.at)}.`}
+              {added && r.trainingBodyweight !== null && ` Estimated from ${lb(r.set.weight)} lb added + ${fmtBw(r.trainingBodyweight, 0)} bodyweight on ${shortDate(r.at)}.`}
               {!added && ` Best set logged ${shortDate(r.at)}.`}
             </div>
             {exercise.benchmarkProxy?.note && <div>{exercise.benchmarkProxy.note}</div>}
