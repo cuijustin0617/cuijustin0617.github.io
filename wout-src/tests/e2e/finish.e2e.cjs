@@ -1,0 +1,36 @@
+const { chromium, devices } = require('playwright');
+const [BASE, DATA] = process.argv.slice(2);
+let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
+(async () => {
+  const b = await chromium.launch();
+  const ctx = await b.newContext({ ...devices['iPhone 13'], timezoneId: 'America/New_York' });
+  const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(String(e)));
+  await p.goto(BASE + '/wout/');
+  await p.getByRole('tab', { name: 'Create account' }).tap();
+  await p.fill('#name', 'S'); await p.fill('#email', 't' + Date.now() + '@x.com'); await p.fill('#password', 'longenough1');
+  await p.getByRole('button', { name: 'Create account' }).last().tap();
+  await p.setInputFiles('input[aria-label="Import wout-workouts.json"]', DATA);
+  await p.getByText(/Imported 10 workouts/).waitFor();
+  const finishOne = async () => {
+    await p.goto(BASE + '/wout/#/workout'); await p.waitForTimeout(200);
+    await p.getByRole('button', { name: 'Repeat' }).first().tap();
+    await p.getByRole('button', { name: 'Complete set 1' }).first().tap();
+    await p.getByRole('button', { name: 'Finish' }).tap();
+    await p.locator('.recap').waitFor({ timeout: 3000 });
+  };
+  await finishOne();
+  ok(await p.locator('.recap').isVisible(), 'cards pop up right after Finish');
+  await p.getByRole('button', { name: 'Done' }).tap(); await p.waitForTimeout(300);
+  ok(p.url().endsWith('#/history') && !(await p.locator('.recap').count()), 'Done closes the cards and shows History');
+  await finishOne();
+  await p.getByRole('button', { name: 'Close' }).tap(); await p.waitForTimeout(300);
+  ok(!(await p.locator('.recap').count()), 'Close (×) dismisses the cards');
+  await finishOne();
+  await p.goBack(); await p.waitForTimeout(400);
+  ok(!(await p.locator('.recap').count()), 'back gesture leaves the cards (no stuck overlay)');
+  ok(await p.getByText('Ready when you are').count() === 1, 'back returns to the (now empty) Workout screen');
+  await p.goForward(); await p.waitForTimeout(400);
+  ok(await p.locator('.recap').count() === 1, 'forward reopens the same cards (deep link works)');
+  ok(errs.length === 0, 'no page errors ' + JSON.stringify(errs));
+  console.log(fails ? fails + ' FAILURE(S)' : 'ALL NAV CHECKS PASSED'); await b.close();
+})().catch(e => { console.error(String(e).slice(0, 400)); process.exit(1); });

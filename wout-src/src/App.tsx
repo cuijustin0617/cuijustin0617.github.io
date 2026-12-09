@@ -61,14 +61,23 @@ function Shell() {
   const [route, sub] = useRoute();
   const { state, update, rest, sync, syncMessage, resolveConflict } = useWout();
   const [picking, setPicking] = useState(false);
+  // Recap opened by Finish: shown immediately (same render as the save), then mirrored in the URL.
+  const [popId, setPopId] = useState<string | null>(null);
+  useEffect(() => {
+    const onHash = () => { if (!window.location.hash.startsWith('#/recap/')) setPopId(null); };
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+  const finished = (id: string) => { setPopId(id); go('recap/' + id); };
+  const recapId = route === 'recap' && sub ? sub : popId;
   const fab = route === 'workout'
     ? { label: 'Add exercise', icon: 'plus' as const, onClick: () => setPicking(true) }
     : { label: 'Search exercises', icon: 'search' as const, onClick: () => go('exercises') };
 
-  if (route === 'recap' && sub) {
+  if (recapId) {
     return (
       <div className="app">
-        <RecapScreen sessionId={sub} />
+        <RecapScreen sessionId={recapId} onClose={() => { setPopId(null); go('history'); }} />
         <Toasts />
       </div>
     );
@@ -85,7 +94,7 @@ function Shell() {
           </div>
         )}
         {(sync === 'offline' || sync === 'error') && <div className="banner info" role="status">{syncMessage}</div>}
-        {route === 'workout' && <WorkoutScreen onAddExercise={() => setPicking(true)} />}
+        {route === 'workout' && <WorkoutScreen onAddExercise={() => setPicking(true)} onFinished={finished} />}
         {route === 'progress' && <ProgressScreen tab={sub ?? 'strength'} />}
         {route === 'history' && <HistoryScreen />}
         {route === 'exercises' && <ExercisesScreen />}

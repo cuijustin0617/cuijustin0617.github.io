@@ -502,3 +502,9 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { -webkit-app
 .rec-chip.volume { background: var(--rc-c); }
 .rec-chip.goal { background: var(--rc-a); }
 .rec-chip.streak { background: var(--rc-d); color: #a3430d; }
+/* Recap pops up: the screen rises in, cards follow (disabled by prefers-reduced-motion) */
+.recap { animation: recap-pop 0.36s cubic-bezier(0.2, 0.9, 0.25, 1.1) both; }
+.recap-deck .rc { animation: rc-in 0.45s cubic-bezier(0.2, 0.9, 0.25, 1.15) both; }
+.recap-deck .rc:nth-child(1) { animation-delay: 0.06s; } .recap-deck .rc:nth-child(2) { animation-delay: 0.14s; }
+@keyframes recap-pop { from { opacity: 0; transform: translateY(32px); } }
+@keyframes rc-in { from { opacity: 0; transform: translateY(24px) scale(0.94); } }

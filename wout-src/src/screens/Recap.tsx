@@ -19,7 +19,7 @@ export function useRecap(sessionId: string) {
 }
 
 /** Full-screen deck of recap cards for one finished workout. */
-export function RecapScreen({ sessionId }: { sessionId: string }) {
+export function RecapScreen({ sessionId, onClose = () => go('history') }: { sessionId: string; onClose?: () => void }) {
   const { state, toast } = useWout();
   const session = state.history.find(s => s.id === sessionId);
   const cards = useRecap(sessionId);
@@ -48,7 +48,7 @@ export function RecapScreen({ sessionId }: { sessionId: string }) {
       <div className="recap-head">
         <div className="row" style={{ justifyContent: 'space-between' }}>
           <div className="small muted" style={{ fontWeight: 700 }}>{dayLabel(sessionTime(session))} · workout saved</div>
-          <button className="icon-btn round sm" onClick={() => go('history')} aria-label="Close"><Icon name="close" size={18} /></button>
+          <button className="icon-btn round sm" onClick={onClose} aria-label="Close"><Icon name="close" size={18} /></button>
         </div>
         <h1 className="title" style={{ fontSize: 28 }}>{records ? `${records} record${records === 1 ? '' : 's'} broken` : 'Nice work'}</h1>
         <div className="small muted">{cards.length > 1 ? 'Swipe through your cards' : 'Your workout summary'}</div>
@@ -63,7 +63,7 @@ export function RecapScreen({ sessionId }: { sessionId: string }) {
       )}
       <div className="recap-actions">
         <button className="btn lg" style={{ background: 'var(--rc-card)', color: 'var(--ink)' }} onClick={share}><Icon name="upload" size={18} />Share card</button>
-        <button className="btn lg dark grow" onClick={() => go('history')}>Done</button>
+        <button className="btn lg dark grow" onClick={onClose}>Done</button>
       </div>
     </div>
   );

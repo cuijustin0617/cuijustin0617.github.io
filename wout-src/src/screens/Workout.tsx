@@ -30,7 +30,7 @@ export function ProfileButton() {
   );
 }
 
-export function WorkoutScreen({ onAddExercise }: { onAddExercise: () => void }) {
+export function WorkoutScreen({ onAddExercise, onFinished }: { onAddExercise: () => void; onFinished: (sessionId: string) => void }) {
   const { state, update, startRest, stopRest, toast } = useWout();
   const { catalog } = useCatalog();
   const active = state.active;
@@ -46,7 +46,8 @@ export function WorkoutScreen({ onAddExercise }: { onAddExercise: () => void }) 
   const editActive = (fn: (s: Session) => Session, undo?: string) => update(s => (s.active ? { ...s, active: fn(s.active) } : s), undo);
   const finish = () => {
     const id = active.id;
-    if (update(s => finishSession(s))) { stopRest(); go('recap/' + id); }
+    // Open the recap in the same render as saving, so the first frame after Finish is the cards.
+    if (update(s => finishSession(s))) { stopRest(); onFinished(id); }
   };
   const discard = () => {
     if (!window.confirm('Discard this workout? Completed sets in it will not be saved.')) return;
