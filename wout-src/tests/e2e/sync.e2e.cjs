@@ -36,7 +36,7 @@ const assert = (c, m) => { if (!c) throw new Error('FAILED: ' + m); console.log(
   await page.screenshot({ path: OUT + '/sb-strength.png' });
   await page.goto(BASE + '/wout/#/progress/goals'); await page.waitForTimeout(300);
   const endedLabel = await page.locator('.section-label', { hasText: /goals ended/i }).innerText();
-  assert(/4 goals ended/i.test(endedLabel) && (await page.locator('.goal-card').count()) === 4, 'both goals present: 4 ended targets (Dec 4) + 4 active (Apr 30)');
+  assert(/4 goals ended/i.test(endedLabel) && (await page.locator('.goal-group').count()) === 4 && (await page.locator('.goal-row').count()) === 4, 'both goals present: 4 ended targets (Dec 4) + 4 active (Apr 30)');
   await page.screenshot({ path: OUT + '/sb-goals.png' });
   await page.goto(BASE + '/wout/#/progress/weight'); await page.waitForTimeout(300);
   await page.goto(BASE + '/wout/#/progress/muscles'); await page.waitForTimeout(300);

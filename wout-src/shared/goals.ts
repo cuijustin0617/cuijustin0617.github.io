@@ -229,3 +229,13 @@ export function placeTarget(state: WorkoutState, byId: Map<string, Exercise>, t:
     throw e;
   }
 }
+
+/** Measured series for a goal category: best-to-date est. 1RM for a lift, raw entries for bodyweight. */
+export function categorySeries(state: WorkoutState, byId: Map<string, Exercise>, exerciseId: string | null, now = Date.now()) {
+  if (exerciseId) {
+    const { points, best } = liftSeries(state, byId, exerciseId, now);
+    return { points, current: best, rate: weeklyRate(points, now) };
+  }
+  const points = (state.bodyweights ?? []).filter(e => e.recordedAt <= now).sort((a, b) => a.recordedAt - b.recordedAt).map(e => ({ at: e.recordedAt, value: e.weight }));
+  return { points, current: latestBodyweight(state), rate: weeklyRate(points, now) };
+}

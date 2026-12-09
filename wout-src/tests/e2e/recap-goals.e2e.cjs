@@ -68,16 +68,16 @@ async function logWorkout(p, weight, reps) {
 
   // 4) Goals controls
   await p.goto(BASE + '/wout/#/progress/goals'); await p.waitForTimeout(400);
-  const firstCard = p.locator('.goal-card').first();
-  const before = await firstCard.locator('.goal-target-big').innerText();
+  const firstCard = p.locator('.goal-row').first();
+  const before = await firstCard.locator('.goal-row-target b').innerText();
   await firstCard.getByRole('button', { name: /Raise/ }).click(); await p.waitForTimeout(200);
-  const after = await p.locator('.goal-card').first().locator('.goal-target-big').innerText();
+  const after = await p.locator('.goal-row').first().locator('.goal-row-target b').innerText();
   ok(before !== after, `+ nudges the target: ${before} → ${after}`);
-  await p.locator('.goal-card').first().getByRole('button', { name: /Lower/ }).click(); await p.waitForTimeout(200);
-  ok(await p.locator('.goal-card').first().locator('.goal-target-big').innerText() === before, '− restores it');
+  await p.locator('.goal-row').first().getByRole('button', { name: /Lower/ }).click(); await p.waitForTimeout(200);
+  ok(await p.locator('.goal-row').first().locator('.goal-row-target b').innerText() === before, '− restores it');
   // Adjust sheet on a lift goal
-  const liftCard = p.locator('.goal-card').filter({ hasText: 'Bench Press' }).first();
-  await liftCard.locator('.goal-target').click();
+  const liftCard = p.locator('.goal-group').filter({ hasText: 'Bench Press' }).first();
+  await liftCard.locator('.goal-row-target').first().click();
   const d = p.getByRole('dialog');
   await d.getByRole('button', { name: '× 8' }).click();
   await d.getByRole('button', { name: '4 wk' }).click();
@@ -88,7 +88,7 @@ async function logWorkout(p, weight, reps) {
   ok(['Stretch', 'Unlikely'].includes(hard) && ['Easy', 'Realistic'].includes(soft), `realism meter reacts: raised → ${hard}, suggested → ${soft}`);
   await d.getByRole('button', { name: 'Save goal' }).click(); await p.waitForTimeout(300);
   ok(await p.getByRole('dialog').count() === 0, 'save closes the sheet');
-  ok((await p.locator('.goal-card').allInnerTexts()).some(t => /Bench Press[\s\S]*× 8/.test(t)), 'saved goal shows × 8');
+  ok((await p.locator('.goal-group').allInnerTexts()).some(t => /Bench Press[\s\S]*× 8/.test(t)), 'saved goal shows × 8');
   // Ended goal: Set this goal
   const endedCount = async () => { const t = await p.locator('.section-label', { hasText: /goals ended/i }).count() ? await p.locator('.section-label', { hasText: /goals ended/i }).innerText() : ''; const m = /(\d+) goals ended/i.exec(t); return m ? Number(m[1]) : await p.locator('.goal-recap').count(); };
   const firstRecapTitle = await p.locator('.goal-recap .goal-recap-title').first().innerText();
@@ -99,12 +99,12 @@ async function logWorkout(p, weight, reps) {
   ok((p.errs.length === 0), 'no errors after setting suggested goal');
   // Fill all 3 dates, then one-tap add must still work by reusing an existing date
   const ideas = await p.getByRole('button', { name: '+ Add' }).count();
-  if (ideas) { const g0 = (await p.locator('.goal-card').count()); await p.getByRole('button', { name: '+ Add' }).first().click(); await p.waitForTimeout(400); ok(await p.locator('.goal-card').count() === g0 + 1, '+ Add suggestion works even when goal dates are limited'); }
+  if (ideas) { const g0 = (await p.locator('.goal-row').count()); await p.getByRole('button', { name: '+ Add' }).first().click(); await p.waitForTimeout(400); ok(await p.locator('.goal-row').count() === g0 + 1, '+ Add suggestion works even when goal dates are limited'); }
   // Remove a goal via sheet
-  const n0 = await p.locator('.goal-card').count();
-  await p.locator('.goal-card').last().locator('.goal-target').click();
+  const n0 = await p.locator('.goal-row').count();
+  await p.locator('.goal-row').last().locator('.goal-row-target').click();
   await p.getByRole('dialog').getByRole('button', { name: 'Remove goal' }).click(); await p.waitForTimeout(300);
-  ok(await p.locator('.goal-card').count() === n0 - 1, 'remove goal works');
+  ok(await p.locator('.goal-row').count() === n0 - 1, 'remove goal works');
   ok(p.errs.length === 0, 'no page errors (bento) ' + JSON.stringify(p.errs));
 
   // 5) Narrow phone (320px), Expressive dark: no horizontal overflow on key screens

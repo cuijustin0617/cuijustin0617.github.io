@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { DEFAULT_SERIES, chartDay, goalTime, localDate, progressPoints, projectTrend, targetPoints, type GoalReps } from '../../shared/progress-goals.ts';
-import { analyzeTarget, placeTarget, removeTarget, suggestBodyweight, suggestLift, suggestNewGoals, targetKey, targetsOf, upsertTarget, type Analysis, type Target } from '../../shared/goals.ts';
+import { analyzeTarget, categorySeries, placeTarget, removeTarget, suggestBodyweight, suggestLift, suggestNewGoals, targetKey, targetsOf, upsertTarget, type Analysis, type Target } from '../../shared/goals.ts';
 import { onTrack, type Realism } from '../../shared/goal-math.ts';
 import { latestBodyweight } from '../../shared/strength.ts';
 import { useWout } from '../lib/store.tsx';
@@ -40,6 +40,17 @@ export function GoalsTab() {
   const targets = useMemo(() => targetsOf(state).map(t => ({ t, a: analyzeTarget(state, byId, t, now) })), [state, byId]);
   const active = targets.filter(x => !x.a.ended);
   const ended = targets.filter(x => x.a.ended);
+  // One card per category (a lift or bodyweight) holding all of its active targets, soonest first.
+  const groups = useMemo(() => {
+    const map = new Map<string, { key: string; title: string; exerciseId: string | null; items: { t: Target; a: Analysis }[] }>();
+    for (const x of active) {
+      const key = x.t.kind === 'lift' ? x.t.exerciseId : 'bodyweight';
+      const g = map.get(key) ?? { key, title: x.t.kind === 'lift' ? name(x.t.exerciseId) : 'Bodyweight', exerciseId: x.t.kind === 'lift' ? x.t.exerciseId : null, items: [] };
+      g.items.push(x); map.set(key, g);
+    }
+    for (const g of map.values()) g.items.sort((a, b) => a.t.date.localeCompare(b.t.date));
+    return [...map.values()].sort((a, b) => (a.exerciseId === null ? -1 : b.exerciseId === null ? 1 : a.items[0].t.date.localeCompare(b.items[0].t.date)));
+  }, [targets]);
   const suggestions = useMemo(() => suggestNewGoals(state, byId, now, 2), [state, byId]);
   const title = (t: Target) => (t.kind === 'lift' ? name(t.exerciseId) : 'Bodyweight');
 
@@ -105,39 +116,17 @@ export function GoalsTab() {
       {active.length === 0 && ended.length === 0 && (
         <div className="card empty"><strong>No goals yet</strong>Pick a suggestion below or set your own. Targets stay realistic as you train.</div>
       )}
-      {active.map(({ t, a }) => (
-        <section key={targetKey(t)} className="goal-card">
-          <div className="row" style={{ justifyContent: 'space-between' }}>
-            <div className="small" style={{ fontWeight: 700, opacity: 0.8 }}>{title(t)}</div>
-            {a.current === null ? <span className="goal-chip" style={{ background: 'var(--surface-hi)' }}>Not started</span> : <span className={'goal-chip ' + CHIP[a.category].tone}>{CHIP[a.category].label}</span>}
-          </div>
-          <div className="row" style={{ gap: 8, marginTop: 8 }}>
-            <button className="goal-step" aria-label={`Lower ${title(t)} target`} onClick={() => nudge(t, t.kind === 'lift' ? -5 : -1)}><Icon name="minus" size={18} stroke={2.6} /></button>
-            <button className="grow goal-target" onClick={() => setAdjusting({ target: t, original: t })} aria-label={`Adjust ${title(t)} goal`}>
-              <div className="goal-target-big">{targetText(t)}</div>
-              <div className="tiny muted" style={{ fontWeight: 700 }}>by {dateLabel(t.date)} · {weeksLabel(a.weeks)}</div>
-            </button>
-            <button className="goal-step" aria-label={`Raise ${title(t)} target`} onClick={() => nudge(t, t.kind === 'lift' ? 5 : 1)}><Icon name="plus" size={18} stroke={2.6} /></button>
-          </div>
-          {t.kind === 'lift' && a.current !== null && <div className="goal-bar"><div style={{ width: Math.round(a.pct * 100) + '%' }} /></div>}
-          <div className="row tiny muted" style={{ justifyContent: 'space-between', fontWeight: 700, marginTop: 6 }}>
-            <span>{a.current === null ? (t.kind === 'lift' ? `Log ${title(t)} to start tracking` : 'Log your bodyweight to start tracking') : a.category === 'reached' ? 'You’re there' : t.kind === 'lift' ? `Best now ${a.currentLabel} · ${Math.round(a.pct * 100)}%` : `Now ${a.currentLabel}`}</span>
-            {a.current !== null && a.category !== 'reached' && a.need > 0 && <span>needs {t.kind === 'bodyweight' && a.direction < 0 ? '−' : '+'}{lb(a.need)} lb/wk</span>}
-          </div>
-          {a.current !== null && !onTrack(a.category) && a.suggestion && (
-            <div className="goal-nudge">
-              <div className="grow small">At your pace{a.pace > 0 ? ` (+${lb(a.pace)} lb/wk)` : ''}, <strong>{targetText(a.suggestion)}</strong> by {dateLabel(a.suggestion.date)} is realistic. Switch?</div>
-              <button className="btn sm" style={{ background: 'var(--rc-card)' }} onClick={() => { try { const s2 = upsertTarget(state, a.suggestion!, t); update(() => s2, 'Goal adjusted'); } catch (e) { toast((e as Error).message); } }}>Adjust</button>
-            </div>
-          )}
-          {a.category === 'reached' && (
-            <div className="goal-nudge good">
-              <div className="grow small">Goal reached{a.suggestion ? ` — next: ${targetText(a.suggestion)} by ${dateLabel(a.suggestion.date)}` : ''}.</div>
-              {a.suggestion ? <button className="btn sm" style={{ background: 'var(--rc-card)' }} onClick={() => replace(t, a, a.suggestion!)}>Set next</button>
-                : <button className="btn sm" style={{ background: 'var(--rc-card)' }} onClick={() => archive(t, a)}>Done</button>}
-            </div>
-          )}
-        </section>
+      {groups.map(g => (
+        <GoalGroupCard key={g.key} title={g.title} exerciseId={g.exerciseId} items={g.items}
+          onNudge={nudge} onAdjust={(t) => setAdjusting({ target: t, original: t })}
+          onSwitch={(from, to) => { try { const s2 = upsertTarget(state, to, from); update(() => s2, 'Goal adjusted'); } catch (e) { toast((e as Error).message); } }}
+          onNext={(t, a) => (a.suggestion ? replace(t, a, a.suggestion) : archive(t, a))}
+          onAddTarget={() => {
+            const date = localDate(now + 84 * DAY);
+            const last = g.items.at(-1)!.t;
+            const s0 = g.exerciseId ? suggestLift(state, byId, g.exerciseId, (last as { reps: GoalReps }).reps ?? 5, date, now) : suggestBodyweight(state, g.items[0].a.direction, date, now);
+            setAdjusting({ target: s0 ?? { ...last, date } as Target });
+          }} />
       ))}
 
       <div className="row" style={{ gap: 6 }}>
@@ -163,7 +152,7 @@ export function GoalsTab() {
         </>
       )}
 
-      <GoalCharts />
+      <GoalCharts skip={new Set(groups.map(g => g.exerciseId ?? 'bodyweight'))} />
 
       {history.length > 0 && (
         <section className="card">
@@ -254,7 +243,7 @@ function AdjustSheet({ initial, original, onClose }: { initial: Target; original
 }
 
 /** Trend charts. Targets from ended goals are not drawn. */
-function GoalCharts() {
+function GoalCharts({ skip }: { skip: Set<string> }) {
   const { state } = useWout();
   const { byId } = useCatalog();
   const [seriesOpen, setSeriesOpen] = useState(false);
@@ -264,16 +253,16 @@ function GoalCharts() {
   const series = state.progressSeries ?? DEFAULT_SERIES;
   const futureGoal = activeGoals.map(g => goalTime(g.date)).filter(t => t > today).at(-1);
   const end = futureGoal ?? today + 90 * DAY;
-  const charts = useMemo(() => series.map(id => {
+  const charts = useMemo(() => series.filter(id => !skip.has(id)).map(id => {
     const exercise = id === 'bodyweight' ? undefined : byId.get(id);
     if (id !== 'bodyweight' && !exercise) return null;
     const points = progressPoints(state, exercise, now);
     if (!points.length) return null;
     return { id, title: exercise?.name ?? 'Bodyweight', points, targets: targetPoints(activeGoals, exercise, state), projection: projectTrend(points, today, end, 0) };
-  }).filter(Boolean) as { id: string; title: string; points: any[]; targets: any[]; projection: any[] }[], [series, state, activeGoals, end]);
+  }).filter(Boolean) as { id: string; title: string; points: any[]; targets: any[]; projection: any[] }[], [series, state, activeGoals, end, skip]);
   return (
     <>
-      <div className="section-label">Trends <button className="btn sm ghost" style={{ height: 28 }} onClick={() => setSeriesOpen(true)}>Choose charts</button></div>
+      <div className="section-label">{charts.length ? 'Other trends' : 'Trends'} <button className="btn sm ghost" style={{ height: 28 }} onClick={() => setSeriesOpen(true)}>Choose charts</button></div>
       {charts.map(c => (
         <section key={c.id} className="card hi">
           <div className="row" style={{ justifyContent: 'space-between', alignItems: 'baseline' }}>
@@ -310,5 +299,66 @@ function SeriesEditor({ onClose }: { onClose: () => void }) {
         ))}
       </div>
     </Sheet>
+  );
+}
+
+/**
+ * All active targets for one lift (or bodyweight): a time-axis graph of best-to-date, a dashed
+ * projection at your recent pace, a "today" marker and each target as a labelled diamond — then
+ * the targets themselves (scrollable when there are more than three).
+ */
+function GoalGroupCard({ title, exerciseId, items, onNudge, onAdjust, onSwitch, onNext, onAddTarget }: {
+  title: string; exerciseId: string | null; items: { t: Target; a: Analysis }[];
+  onNudge: (t: Target, delta: number) => void; onAdjust: (t: Target) => void; onSwitch: (from: Target, to: Target) => void;
+  onNext: (t: Target, a: Analysis) => void; onAddTarget: () => void;
+}) {
+  const { state } = useWout();
+  const { byId } = useCatalog();
+  const now = Date.now();
+  const series = useMemo(() => categorySeries(state, byId, exerciseId, now), [state, byId, exerciseId]);
+  // Plot on local calendar days (noon) so axis labels show the goal's own date in every time zone.
+  const localDay = (date: string) => new Date(date + 'T12:00:00').getTime();
+  const today = now;
+  const lastDate = localDay(items.at(-1)!.t.date);
+  const lift = exerciseId !== null;
+  const rate = lift ? Math.max(0, series.rate ?? 0) : series.rate ?? 0;
+  const projection = series.current !== null && lastDate > today
+    ? [{ at: today, value: series.current, note: '' }, { at: lastDate, value: series.current + rate * ((lastDate - today) / (7 * DAY)), note: '' }] : [];
+  const targets = items.filter(x => x.a.targetValue !== null).map(x => ({ at: localDay(x.t.date), value: x.a.targetValue!, note: targetText(x.t).replace(' × ', '×') }));
+  return (
+    <section className="goal-group">
+      <div className="row" style={{ justifyContent: 'space-between' }}>
+        <h2 className="card-title">{title}</h2>
+        <span className="tiny muted" style={{ fontWeight: 700 }}>
+          {series.current === null ? 'No logs yet' : lift ? `best ${lb(series.current, 0)} lb est. 1RM` : `now ${lb(series.current)} lb`}
+          {series.rate !== null && series.current !== null ? ` · ${rate >= 0 ? '+' : '−'}${lb(Math.abs(rate))} lb/wk` : ''}
+        </span>
+      </div>
+      {series.points.length > 0 || targets.length > 0 ? (
+        <LineChart points={series.points.map(p => ({ ...p, note: "" }))} targets={targets} projection={projection} label={`${title} goals over time`}
+          labelTargets today={today} since={today - 90 * DAY} unit={lift ? 'lb est. 1RM' : 'lb'} />
+      ) : <div className="empty small">Log {title} to see your trend.</div>}
+      <div className="goal-rows" role="list" aria-label={`${title} targets`}>
+        {items.map(({ t, a }) => (
+          <div key={targetKey(t)} className="goal-row" role="listitem">
+            <div className="goal-row-date"><b>{dateLabel(t.date)}</b><span>{weeksLabel(a.weeks)}</span></div>
+            <button className="goal-step sm" aria-label={`Lower ${title} target for ${dateLabel(t.date)}`} onClick={() => onNudge(t, lift ? -5 : -1)}><Icon name="minus" size={16} stroke={2.6} /></button>
+            <button className="goal-row-target grow" onClick={() => onAdjust(t)} aria-label={`Adjust ${title} target for ${dateLabel(t.date)}`}>
+              <b>{targetText(t)}</b>
+              <span>{a.current === null ? 'not started' : a.category === 'reached' ? 'reached' : lift ? `${Math.round(a.pct * 100)}% · needs +${lb(a.need)}/wk` : `needs ${a.direction < 0 ? '−' : '+'}${lb(a.need)}/wk`}</span>
+            </button>
+            <button className="goal-step sm" aria-label={`Raise ${title} target for ${dateLabel(t.date)}`} onClick={() => onNudge(t, lift ? 5 : 1)}><Icon name="plus" size={16} stroke={2.6} /></button>
+            {a.current === null ? <span className="goal-chip" style={{ background: 'var(--surface-hi)' }}>—</span> : <span className={'goal-chip ' + CHIP[a.category].tone}>{CHIP[a.category].label}</span>}
+            {a.current !== null && !onTrack(a.category) && a.suggestion && (
+              <button className="goal-row-fix" onClick={() => onSwitch(t, a.suggestion!)}>Make it {targetText(a.suggestion)}{a.suggestion.date !== t.date ? ` by ${dateLabel(a.suggestion.date)}` : ''} — realistic at your pace</button>
+            )}
+            {a.category === 'reached' && (
+              <button className="goal-row-fix good" onClick={() => onNext(t, a)}>{a.suggestion ? `Reached — next: ${targetText(a.suggestion)} by ${dateLabel(a.suggestion.date)}` : 'Reached — move to history'}</button>
+            )}
+          </div>
+        ))}
+      </div>
+      <button className="btn sm ghost" style={{ alignSelf: 'flex-start', paddingLeft: 2 }} onClick={onAddTarget}><Icon name="plus" size={14} stroke={2.6} />Add a {title === 'Bodyweight' ? 'bodyweight' : title} target</button>
+    </section>
   );
 }

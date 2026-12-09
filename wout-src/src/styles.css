@@ -508,3 +508,17 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { -webkit-app
 .recap-deck .rc:nth-child(1) { animation-delay: 0.06s; } .recap-deck .rc:nth-child(2) { animation-delay: 0.14s; }
 @keyframes recap-pop { from { opacity: 0; transform: translateY(32px); } }
 @keyframes rc-in { from { opacity: 0; transform: translateY(24px) scale(0.94); } }
+/* Combined goal card per lift */
+.goal-group { display: flex; flex-direction: column; gap: 8px; background: var(--rc-card); border-radius: var(--radius-l); padding: 14px 16px 8px; }
+.goal-rows { display: flex; flex-direction: column; max-height: 252px; overflow-y: auto; overscroll-behavior: contain; margin: 0 -4px; padding: 0 4px; scrollbar-width: thin; }
+.goal-row { display: grid; grid-template-columns: 54px 32px minmax(0, 1fr) 32px auto; gap: 6px; align-items: center; padding: 8px 0; }
+.goal-row + .goal-row { border-top: 1px solid var(--rc-track); }
+.goal-row-date { display: flex; flex-direction: column; line-height: 1.15; }
+.goal-row-date b { font-size: 13px; font-weight: 800; } .goal-row-date span { font-size: 11px; font-weight: 600; opacity: 0.7; }
+.goal-row-target { display: flex; flex-direction: column; align-items: center; line-height: 1.15; border-radius: 10px; padding: 2px 0; min-width: 0; }
+.goal-row-target b { font-size: 20px; font-weight: 800; letter-spacing: -0.02em; white-space: nowrap; }
+.goal-row-target span { font-size: 11px; font-weight: 600; opacity: 0.75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.goal-step.sm { width: 32px; height: 32px; border-radius: 11px; }
+.goal-row .goal-chip { justify-self: end; white-space: nowrap; font-size: 11px; padding: 3px 8px; }
+.goal-row-fix { grid-column: 1 / -1; text-align: left; font-size: 12.5px; font-weight: 700; border-radius: 12px; padding: 7px 10px; background: var(--rc-d); color: var(--ink); }
+.goal-row-fix.good { background: var(--rc-c); }
