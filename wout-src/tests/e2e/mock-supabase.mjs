@@ -1,0 +1,53 @@
+// Minimal Supabase stand-in (auth + user_state + save_wout_state RPC) that also serves the Pages build at /wout/.
+import http from 'node:http';
+import { readFileSync, existsSync } from 'node:fs';
+import { join, extname } from 'node:path';
+import { randomUUID } from 'node:crypto';
+const [dist, port = '9000', confirm = 'auto'] = process.argv.slice(2);
+const users = new Map(), tokens = new Map(), rows = new Map();
+const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url');
+const jwt = sub => `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub, role: 'authenticated', exp: Math.floor(Date.now() / 1000) + 3600, aud: 'authenticated' })}.sig`;
+const session = u => { const t = jwt(u.id); tokens.set(t, u.id); return { access_token: t, refresh_token: randomUUID(), token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, user: pub(u) }; };
+const pub = u => ({ id: u.id, aud: 'authenticated', role: 'authenticated', email: u.email, user_metadata: u.meta, identities: [{ id: u.id }], created_at: new Date().toISOString() });
+const send = (res, code, body, type = 'application/json') => { res.writeHead(code, { 'content-type': type }); res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body)); };
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
+http.createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://x');
+  let body = ''; for await (const c of req) body += c;
+  const json = body ? JSON.parse(body) : {};
+  const uid = tokens.get((req.headers.authorization ?? '').replace('Bearer ', ''));
+  const p = url.pathname;
+  if (p === '/sb/auth/v1/signup') {
+    if ([...users.values()].some(u => u.email === json.email)) return send(res, 200, { id: randomUUID(), email: json.email, identities: [] });
+    const u = { id: randomUUID(), email: json.email, password: json.password, meta: json.data ?? {} };
+    users.set(u.id, u);
+    return send(res, 200, confirm === 'email' ? pub(u) : session(u));
+  }
+  if (p === '/sb/auth/v1/token') {
+    const u = [...users.values()].find(u => u.email === json.email && u.password === json.password);
+    return u ? send(res, 200, session(u)) : send(res, 400, { error: 'invalid_grant', error_description: 'Invalid login credentials', msg: 'Invalid login credentials', code: 'invalid_credentials' });
+  }
+  if (p === '/sb/auth/v1/user') return uid ? send(res, 200, pub(users.get(uid))) : send(res, 401, { msg: 'invalid JWT' });
+  if (p === '/sb/auth/v1/logout') return send(res, 204, '');
+  if (p === '/sb/rest/v1/user_state') {
+    if (!uid) return send(res, 401, { code: 'PGRST301', message: 'JWT expired' });
+    const r = rows.get(uid);
+    return send(res, 200, r ? [{ data: r.data, revision: r.revision }] : []);
+  }
+  if (p === '/sb/rest/v1/rpc/save_wout_state') {
+    if (!uid) return send(res, 401, { code: 'PGRST301', message: 'JWT expired' });
+    const r = rows.get(uid);
+    if (json.p_revision === 0 && !r) { rows.set(uid, { data: json.p_data, revision: 1 }); return send(res, 200, { revision: 1, conflict: false }); }
+    if (r && r.revision === json.p_revision) { r.data = json.p_data; r.revision++; return send(res, 200, { revision: r.revision, conflict: false }); }
+    return send(res, 200, { revision: json.p_revision, conflict: true });
+  }
+  if (p === '/__rows') return send(res, 200, [...rows.values()]);
+  if (p === '/__bump') { for (const r of rows.values()) r.revision += 1; return send(res, 200, { ok: true }); }
+  if (p.startsWith('/wout/')) {
+    let file = join(dist, p.slice(6) || 'index.html');
+    if (p === '/wout/config.min.js') return send(res, 200, `window.WOUT_CONFIG={backend:"supabase",supabaseUrl:location.origin+"/sb",supabaseAnonKey:"test-anon"};`, 'text/javascript');
+    if (!existsSync(file)) return send(res, 404, 'nf', 'text/plain');
+    return send(res, 200, readFileSync(file), types[extname(file)] ?? 'application/octet-stream');
+  }
+  send(res, 404, { message: 'not found ' + p });
+}).listen(Number(port), () => console.log('mock on', port));

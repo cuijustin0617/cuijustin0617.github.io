@@ -107,7 +107,12 @@ export function buildRecap(state: WorkoutState, byId: Map<string, Exercise>, ses
   const cards: RecapCard[] = [];
   const prBadge = new Set<string>(), firstTime = new Set<string>();
   const thisSession = new Map<string, Appearance>();
-  for (const [id, list] of all) { const a = list.find(x => x.sessionId === sessionId); if (a) thisSession.set(id, a); }
+  // Workout order (not map order), so a recap never reshuffles when later workouts are added.
+  for (const logged of session.exercises) {
+    if (thisSession.has(logged.exerciseId)) continue;
+    const a = all.get(logged.exerciseId)?.find(x => x.sessionId === sessionId);
+    if (a) thisSession.set(logged.exerciseId, a);
+  }
   const priorOf = (id: string) => (all.get(id) ?? []).filter(a => a.at < t && a.sessionId !== sessionId);
 
   const levelups: RecapCard[] = [], jumps: RecapCard[] = [], e1rms: RecapCard[] = [], heaviest: RecapCard[] = [], volumes: RecapCard[] = [], goals: RecapCard[] = [];
@@ -164,7 +169,7 @@ export function buildRecap(state: WorkoutState, byId: Map<string, Exercise>, ses
           }
           if (found) jumps.push({ kind: 'jump', id: 'jump-' + exerciseId, exerciseId, fromPct: found.from, toPct: rNew.value, days: found.days, sinceLabel: found.label, estimate: rNew.kind === 'proxy', refBw });
         }
-      } else if (now.bestE1rm >= priorBest * NEAR_MISS_RATIO) {
+      } else if (now.bestE1rm < priorBest - 1e-9 && now.bestE1rm >= priorBest * NEAR_MISS_RATIO) {
         const ratio = now.bestE1rm / priorBest;
         if (!anyCloseCall || ratio > anyCloseCall.ratio) anyCloseCall = { exerciseId, ratio, value: now.bestE1rm, best: priorBest, set: now.bestE1rmSet! };
       }
@@ -255,8 +260,14 @@ export function buildRecap(state: WorkoutState, byId: Map<string, Exercise>, ses
     .map(([exerciseId, a]) => ({ exerciseId, best: a.maxWeightSet, badge: prBadge.has(exerciseId) ? 'PR' as const : firstTime.has(exerciseId) ? 'NEW' as const : null }));
   cards.push({ kind: 'summary', id: 'summary', sets: totalSets, exercises: thisSession.size, volume: totalVolume, records, rows });
 
-  cards.push(...levelups, ...jumps, ...e1rms, ...heaviest, ...goals, ...volumes, ...workoutCards, ...consistency, ...nearMiss);
-  return cards.slice(0, MAX_CARDS);
+  // Record cards are never dropped. Extras (celebrations, goal progress, consistency) fill up to MAX_CARDS.
+  const recordCards = [...e1rms, ...heaviest, ...goals.filter(g => g.kind === 'goal' && g.status === 'reached'), ...volumes, ...workoutCards];
+  const extras = [...levelups, ...jumps, ...goals.filter(g => g.kind === 'goal' && g.status !== 'reached'), ...consistency, ...nearMiss];
+  const room = Math.max(0, MAX_CARDS - 1 - recordCards.length);
+  const keptExtras = new Set(extras.slice(0, room));
+  const order = [...levelups, ...jumps, ...e1rms, ...heaviest, ...goals, ...volumes, ...workoutCards, ...consistency, ...nearMiss];
+  cards.push(...order.filter(c => recordCards.includes(c) || keptExtras.has(c)));
+  return cards;
 }
 
 export const recordCount = (cards: RecapCard[]) => (cards[0]?.kind === 'summary' ? cards[0].records : 0);

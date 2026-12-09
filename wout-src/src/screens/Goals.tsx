@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { DEFAULT_SERIES, chartDay, goalTime, localDate, progressPoints, projectTrend, targetPoints, type GoalReps } from '../../shared/progress-goals.ts';
-import { analyzeTarget, removeTarget, suggestBodyweight, suggestLift, suggestNewGoals, targetKey, targetsOf, upsertTarget, type Analysis, type Target } from '../../shared/goals.ts';
+import { analyzeTarget, placeTarget, removeTarget, suggestBodyweight, suggestLift, suggestNewGoals, targetKey, targetsOf, upsertTarget, type Analysis, type Target } from '../../shared/goals.ts';
 import { onTrack, type Realism } from '../../shared/goal-math.ts';
 import { latestBodyweight } from '../../shared/strength.ts';
 import { useWout } from '../lib/store.tsx';
@@ -54,15 +54,16 @@ export function GoalsTab() {
     const entry: HistoryEntry = { key: targetKey(from) + ':' + Date.now(), title: title(from), target: targetText(from), date: from.date,
       outcome: a.reachedByEnd || a.category === 'reached' ? 'reached' : 'ended', detail: '' };
     try {
-      const next = upsertTarget(removeTarget(state, from), to);
-      if (update(() => next, 'New goal set')) { if (a.ended || a.category === 'reached') { pushHistory(user.id, entry); setHistory(readHistory(user.id)); } }
+      const placed = placeTarget(state, byId, to, from);
+      const next = placed.state;
+      if (update(() => next, placed.target.date === to.date ? 'New goal set' : `New goal set for ${dateLabel(placed.target.date)} (your 3 goal dates are in use)`)) { if (a.ended || a.category === 'reached') { pushHistory(user.id, entry); setHistory(readHistory(user.id)); } }
     } catch (e) { toast((e as Error).message); }
   };
   const nudge = (t: Target, delta: number) => {
     const next: Target = { ...t, weight: Math.max(t.kind === 'lift' ? 0 : 50, t.weight + delta) } as Target;
     try { const s2 = upsertTarget(state, next, t); update(() => s2); } catch (e) { toast((e as Error).message); }
   };
-  const add = (t: Target) => { try { const s2 = upsertTarget(state, t); update(() => s2, 'Goal added'); } catch (e) { toast((e as Error).message); } };
+  const add = (t: Target) => { try { const placed = placeTarget(state, byId, t); update(() => placed.state, placed.target.date === t.date ? 'Goal added' : `Goal added for ${dateLabel(placed.target.date)} (your 3 goal dates are in use)`); } catch (e) { toast((e as Error).message); } };
 
   return (
     <>

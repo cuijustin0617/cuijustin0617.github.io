@@ -104,19 +104,45 @@ export function analyzeTarget(state: WorkoutState, byId: Map<string, Exercise>, 
   };
 }
 
-/** A realistic lift target for `date`: recent best-to-date pace (0.75–3 lb/week), at least one plate step up. */
+export const suggestionPaceCap = (load: number) => Math.max(0.75, 0.015 * load);
+
+/**
+ * A realistic lift target: the heaviest plate step (5 lb) that rates Easy/Realistic by `date`
+ * at your recent best-to-date pace — always at least one step above what you can do now. If even
+ * one step isn't realistic by then, the date moves out (8 / 12 / 16 / 26 weeks) instead.
+ */
 export function suggestLift(state: WorkoutState, byId: Map<string, Exercise>, exerciseId: string, reps: GoalReps, date: string, now = Date.now()): Target | null {
   const ex = byId.get(exerciseId);
   if (!ex) return null;
   const { points, best } = liftSeries(state, byId, exerciseId, now);
   if (best === null) return null;
   const bw = latestBodyweight(state);
-  const weeks = Math.max(1, (goalTime(date) - chartDay(now)) / WEEK);
-  const pace = Math.min(3, Math.max(0.75, weeklyRate(points, now) ?? 0));
-  const projected = repWeight(ex, best + pace * weeks, reps, bw);
-  const now5 = repWeight(ex, best, reps, bw);
-  if (projected === null || now5 === null) return null;
-  return { kind: 'lift', date, exerciseId, reps, weight: Math.max(projected, now5 + 5) };
+  // Suggestions never assume faster progress than ~1.5% of the working load per week (min 0.75 lb):
+  // short or noisy histories can show huge early slopes that no one sustains.
+  const load = best + (ex.category === 'Bodyweight' ? bw ?? 0 : 0);
+  const rate = Math.min(weeklyRate(points, now) ?? 0, suggestionPaceCap(load));
+  const nowRep = repWeight(ex, best, reps, bw);
+  if (nowRep === null) return null;
+  const eq = (w: number) => goalEquivalent({ exerciseId, weight: w, reps }, ex, bw);
+  const ok = (w: number, d: string) => {
+    const target = eq(w);
+    if (target === null) return false;
+    const c = realism(best, target, Math.max(0, (goalTime(d) - chartDay(now)) / WEEK), rate, 1, LIFT_SCALE).category;
+    return c === 'easy' || c === 'realistic';
+  };
+  const first = nowRep + 5;
+  if (ok(first, date)) {
+    let w = first;
+    while (w < first + 200 && ok(w + 5, date)) w += 5;
+    return { kind: 'lift', date, exerciseId, reps, weight: w };
+  }
+  const weeksNow = (goalTime(date) - chartDay(now)) / WEEK;
+  for (const weeks of [8, 12, 16, 26]) {
+    if (weeks <= weeksNow) continue;
+    const d = localDate(now + weeks * WEEK);
+    if (ok(first, d)) return { kind: 'lift', date: d, exerciseId, reps, weight: first };
+  }
+  return { kind: 'lift', date: localDate(now + 26 * WEEK), exerciseId, reps, weight: first };
 }
 
 export function suggestBodyweight(state: WorkoutState, direction: 1 | -1, date: string, now = Date.now()): Target | null {
@@ -181,4 +207,25 @@ export function upsertTarget(state: WorkoutState, t: Target, replacing?: Target)
   next = { ...next, progressGoals: goals.sort((a, b) => a.date.localeCompare(b.date)) };
   if (!validProgressSettings(next)) throw new Error('That goal is not valid. Check the date and target.');
   return next;
+}
+
+/**
+ * Like upsertTarget, but when all 3 goal dates are taken it reuses the nearest existing goal date
+ * at least 2 weeks out (re-sizing a lift target realistically for that date). For one-tap suggestions.
+ */
+export function placeTarget(state: WorkoutState, byId: Map<string, Exercise>, t: Target, replacing?: Target, now = Date.now()): { state: WorkoutState; target: Target } {
+  try { return { state: upsertTarget(state, t, replacing), target: t }; }
+  catch (e) {
+    if (!/up to 3 dates/.test((e as Error).message)) throw e;
+    const base = replacing ? removeTarget(state, replacing) : state;
+    const minDate = localDate(now + 14 * DAY);
+    const dates = (base.progressGoals ?? []).map(g => g.date).filter(d => d >= minDate)
+      .sort((a, b) => Math.abs(goalTime(a) - goalTime(t.date)) - Math.abs(goalTime(b) - goalTime(t.date)));
+    for (const date of dates) {
+      const moved: Target | null = t.kind === 'lift' ? suggestLift(base, byId, t.exerciseId, t.reps, date, now) : { ...t, date };
+      if (!moved || moved.date !== date) continue;
+      return { state: upsertTarget(base, moved), target: moved };
+    }
+    throw e;
+  }
 }
