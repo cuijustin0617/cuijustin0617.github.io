@@ -45,7 +45,8 @@ export function WorkoutScreen({ onAddExercise }: { onAddExercise: () => void }) 
   const bodyweight = latestBodyweight(state);
   const editActive = (fn: (s: Session) => Session, undo?: string) => update(s => (s.active ? { ...s, active: fn(s.active) } : s), undo);
   const finish = () => {
-    if (update(s => finishSession(s))) { stopRest(); toast('Workout saved to history'); go('history'); }
+    const id = active.id;
+    if (update(s => finishSession(s))) { stopRest(); go('recap/' + id); }
   };
   const discard = () => {
     if (!window.confirm('Discard this workout? Completed sets in it will not be saved.')) return;

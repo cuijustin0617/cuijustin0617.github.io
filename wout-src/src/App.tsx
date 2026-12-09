@@ -13,6 +13,7 @@ import { ProgressScreen } from './screens/Progress.tsx';
 import { HistoryScreen } from './screens/History.tsx';
 import { ExercisesScreen } from './screens/Exercises.tsx';
 import { ProfileScreen } from './screens/Profile.tsx';
+import { RecapScreen } from './screens/Recap.tsx';
 
 type Boot =
   | { phase: 'loading' }
@@ -63,6 +64,15 @@ function Shell() {
   const fab = route === 'workout'
     ? { label: 'Add exercise', icon: 'plus' as const, onClick: () => setPicking(true) }
     : { label: 'Search exercises', icon: 'search' as const, onClick: () => go('exercises') };
+
+  if (route === 'recap' && sub) {
+    return (
+      <div className="app">
+        <RecapScreen sessionId={sub} />
+        <Toasts />
+      </div>
+    );
+  }
 
   return (
     <div className="app">

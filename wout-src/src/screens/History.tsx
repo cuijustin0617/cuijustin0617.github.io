@@ -12,6 +12,7 @@ import { Icon } from '../components/Icon.tsx';
 import { DEFAULT_SESSION_NAME, isAutoName, sessionSummary, sessionTitle } from '../../shared/session-title.ts';
 import { exerciseById } from '../../shared/catalog.ts';
 import { ProfileButton, repeatSession } from './Workout.tsx';
+import { useRecordCounts } from './Recap.tsx';
 
 /** Latest timestamp in a session (start, finish or any set). */
 function latestTime(s: Session) {
@@ -30,11 +31,32 @@ function notInFuture(s: Session): Session {
     exercises: s.exercises.map(e => ({ ...e, sets: e.sets.map(x => (x.completedAt === undefined ? x : { ...x, completedAt: at(x.completedAt) })) })) };
 }
 
+/** This month's workouts and records, plus the current run of weeks with 2+ workouts. */
+function MonthTiles({ sessions, records }: { sessions: Session[]; records: Map<string, number> }) {
+  const now = new Date();
+  const thisMonth = sessions.filter(s => { const d = new Date(s.finishedAt ?? s.startedAt); return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear(); });
+  const recs = thisMonth.reduce((n, s) => n + (records.get(s.id) ?? 0), 0);
+  const weekStart = (at: number) => { const d = new Date(at); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d.getTime(); };
+  const perWeek = new Map<number, number>();
+  for (const s of sessions) { const w = weekStart(s.finishedAt ?? s.startedAt); perWeek.set(w, (perWeek.get(w) ?? 0) + 1); }
+  let w = weekStart(Date.now()), streak = 0;
+  if ((perWeek.get(w) ?? 0) < 2) w = weekStart(w - 86_400_000);
+  while ((perWeek.get(w) ?? 0) >= 2) { streak++; w = weekStart(w - 86_400_000); }
+  return (
+    <div className="tiles" style={{ gap: 8 }}>
+      <div className="tile month-a"><div className="k">This month</div><div className="v">{thisMonth.length}</div><div className="k">workouts</div></div>
+      <div className="tile month-b"><div className="k">Records</div><div className="v">{recs}</div><div className="k">this month</div></div>
+      <div className="tile month-c"><div className="k">Streak</div><div className="v">{streak} wk</div><div className="k">2+ per week</div></div>
+    </div>
+  );
+}
+
 export function HistoryScreen() {
   const { state, update } = useWout();
   const { name } = useCatalog();
   const [open, setOpen] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
+  const records = useRecordCounts();
   const sessions = useMemo(() => [...state.history].sort((a, b) => (b.finishedAt ?? b.startedAt) - (a.finishedAt ?? a.startedAt)), [state.history]);
   const months = useMemo(() => {
     const map = new Map<string, Session[]>();
@@ -52,6 +74,7 @@ export function HistoryScreen() {
         <ProfileButton />
       </div>
       {sessions.length === 0 && <div className="card empty"><strong>No finished workouts yet</strong>Finish a workout and it appears here.</div>}
+      {sessions.length > 0 && <MonthTiles sessions={sessions} records={records} />}
       {months.map(([month, list]) => (
         <section key={month}>
           <div className="section-label">{month} <span>{list.length} workout{list.length > 1 ? 's' : ''}</span></div>
@@ -69,6 +92,11 @@ export function HistoryScreen() {
                       </div>
                       {latestTime(s) > Date.now() && <div className="tiny" style={{ color: 'var(--tertiary)', fontWeight: 700 }}>Dated later than now · not counted until then. Edit to fix the date.</div>}
                     </div>
+                    {(records.get(s.id) ?? 0) > 0 && (
+                      <span className="rec-badge" aria-label={`${records.get(s.id)} records`}>
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 01-10 0V4z" /></svg>{records.get(s.id)}
+                      </span>
+                    )}
                     <Icon name={isOpen ? 'chevronDown' : 'chevronRight'} size={18} />
                   </button>
                   {isOpen && (
@@ -80,7 +108,8 @@ export function HistoryScreen() {
                         </div>
                       ))}
                       <div className="row" style={{ gap: 6, marginTop: 8 }}>
-                        <button className="btn sm primary" onClick={() => repeat(s)}><Icon name="repeat" size={15} />Repeat</button>
+                        <button className="btn sm primary" onClick={() => go('recap/' + s.id)}>Open cards</button>
+                        <button className="btn sm tonal" onClick={() => repeat(s)}><Icon name="repeat" size={15} />Repeat</button>
                         <button className="btn sm tonal" onClick={() => setEditing(s.id)}><Icon name="edit" size={15} />Edit</button>
                         <button className="btn sm danger" onClick={() => remove(s)}><Icon name="trash" size={15} />Delete</button>
                       </div>
