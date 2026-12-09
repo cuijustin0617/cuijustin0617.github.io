@@ -12,6 +12,8 @@ import { ago, lb } from '../lib/format.ts';
 import { BodyMap } from '../components/BodyMap.tsx';
 
 const DAY = 86_400_000;
+// The body map shows workload only; what to train next lives in the Balance card.
+const NO_DUE = new Set<string>();
 const PERIODS = { 7: { label: '7 days', scale: [5, 10] as [number, number] }, 30: { label: '30 days', scale: [15, 30] as [number, number] } };
 
 export function MusclesTab() {
@@ -82,14 +84,13 @@ export function MusclesTab() {
               <Icon name="chevronDown" size={16} stroke={2.4} />
             </label>
           </div>
-          <BodyMap sex={state.profile.sex} sets={sets} due={new Set(next ? next.muscles : [])} scale={scale}
-            label={`Front and back body map. ${summary}${next ? ` Next up: ${next.name}.` : ''}`} />
+          <BodyMap sex={state.profile.sex} sets={sets} due={NO_DUE} scale={scale}
+            label={`Front and back body map. ${summary}`} />
           <div className="legend" style={{ marginTop: 6 }}>
             <span><i style={{ background: 'var(--heat-0)', borderRadius: 6 }} />0</span>
             <span><i style={{ background: 'var(--heat-1)', borderRadius: 6 }} />1–{scale[0] - 1}</span>
             <span><i style={{ background: 'var(--heat-2)', borderRadius: 6 }} />{scale[0]}–{scale[1] - 1}</span>
             <span><i style={{ background: 'var(--heat-3)', borderRadius: 6 }} />{scale[1]}+ sets</span>
-            {next && <span><i style={{ background: 'var(--heat-due)', borderRadius: 6 }} />Due</span>}
           </div>
         </section>
 
@@ -141,14 +142,13 @@ export function MusclesTab() {
             {([7, 30] as const).map(d => <button key={d} aria-pressed={days === d} onClick={() => setDays(d)}>{PERIODS[d].label}</button>)}
           </div>
         </div>
-        <BodyMap sex={state.profile.sex} sets={sets} due={new Set(next ? next.muscles : [])} scale={scale}
-          label={`Front and back body map. ${summary}${next ? ` Next up: ${next.name}.` : ''}`} />
+        <BodyMap sex={state.profile.sex} sets={sets} due={NO_DUE} scale={scale}
+          label={`Front and back body map. ${summary}`} />
         <div className="legend" style={{ marginTop: 6 }}>
           <span><i style={{ background: 'var(--heat-0)' }} />0</span>
           <span><i style={{ background: 'var(--heat-1)' }} />&lt;{scale[0]}</span>
           <span><i style={{ background: 'var(--heat-2)' }} />{scale[0]}–{scale[1] - 1}</span>
           <span><i style={{ background: 'var(--heat-3)' }} />{scale[1]}+ sets</span>
-          {next && <span><i style={{ background: 'var(--heat-due)', borderRadius: 6 }} />Next up</span>}
         </div>
       </section>
 
