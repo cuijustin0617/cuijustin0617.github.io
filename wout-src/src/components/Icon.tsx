@@ -28,6 +28,10 @@ const paths = {
   target: 'M12 3.5a8.5 8.5 0 1 1 0 17 8.5 8.5 0 0 1 0-17zM12 8a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM12 11.5v1',
   scale: 'M5 4h14a1 1 0 011 1v14a1 1 0 01-1 1H5a1 1 0 01-1-1V5a1 1 0 011-1zM9 9a3 3 0 016 0l-2 2',
   calendar: 'M5 6h14v14H5zM5 10h14M9 3v4M15 3v4',
+  trophy: 'M8 21h8M12 17v4M7 4h10v5a5 5 0 01-10 0V4zM7 6H4a3 3 0 003 5M17 6h3a3 3 0 01-3 5',
+  milestone: 'M12 3l2.6 5.6 6 .7-4.5 4.1 1.3 6L12 16.4 6.6 19.4l1.3-6L3.4 9.3l6-.7z',
+  volume: 'M4 20h16M6 16v-4M10 16V8M14 16v-6M18 16V5',
+  flame: 'M12 3c.8 3.4 5 5.3 5 10a5 5 0 01-10 0c0-2.4 1.3-3.9 2.4-4.9.2 1.9 1.3 2.9 2.4 2.9-1-2.4-.9-5 .2-8z',
 } as const;
 
 export type IconName = keyof typeof paths;

@@ -270,5 +270,21 @@ export function buildRecap(state: WorkoutState, byId: Map<string, Exercise>, ses
   return cards;
 }
 
+/** Record symbols, grouped: strength (heaviest / 1RM), milestone (level up / jump), volume, goal, streak. */
+export type RecordCategories = { strength: number; milestone: number; volume: number; goal: number; streak: boolean };
+export const CATEGORY_OF: Partial<Record<RecapCard['kind'], keyof Omit<RecordCategories, 'streak'>>> = {
+  e1rm: 'strength', heaviest: 'strength', levelup: 'milestone', jump: 'milestone', exVolume: 'volume', workout: 'volume',
+};
+export function recordCategories(cards: RecapCard[]): RecordCategories {
+  const c: RecordCategories = { strength: 0, milestone: 0, volume: 0, goal: 0, streak: false };
+  for (const card of cards) {
+    const k = CATEGORY_OF[card.kind];
+    if (k) c[k]++;
+    else if (card.kind === 'goal' && card.status === 'reached') c.goal++;
+    else if (card.kind === 'consistency') c.streak = true;
+  }
+  return c;
+}
+
 export const recordCount = (cards: RecapCard[]) => (cards[0]?.kind === 'summary' ? cards[0].records : 0);
 export const goalOnTrack = (status: Realism) => onTrack(status);

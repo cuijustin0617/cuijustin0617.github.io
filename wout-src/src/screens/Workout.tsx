@@ -3,7 +3,7 @@ import { addExercise, beginSession, finishSession, getPreviousSets, sessionStats
 import { addAccessibleExercise, suggestExercises } from '../../shared/recommendations.ts';
 import { rankBigGroups, type BigGroupStatus } from '../../shared/big-groups.ts';
 import { BigGroupsCard } from '../components/BigGroups.tsx';
-import { DEFAULT_SESSION_NAME, isAutoName, sessionSummary, sessionTitle } from '../../shared/session-title.ts';
+import { DEFAULT_SESSION_NAME, isAutoName, pastSessionTitle, sessionSummary, sessionTitle } from '../../shared/session-title.ts';
 import { exerciseById } from '../../shared/catalog.ts';
 import { latestBodyweight } from '../../shared/strength.ts';
 import { useWout } from '../lib/store.tsx';
@@ -150,7 +150,7 @@ function IdleWorkout({ groups, onAdd }: { groups: BigGroupStatus[]; onAdd: (id: 
       <section className="hero">
         <div style={{ fontSize: 22, lineHeight: '28px', fontWeight: 800, fontStretch: '105%' }}>Ready when you are</div>
         <div className="subtitle" style={{ marginTop: 2 }}>
-          {last ? `Last: ${sessionTitle(last, exerciseById)} · ${ago(last.finishedAt ?? last.startedAt)}` : 'Start a workout and log your first sets.'}
+          {last ? `Last: ${pastSessionTitle(last, exerciseById)} · ${ago(last.finishedAt ?? last.startedAt)}` : 'Start a workout and log your first sets.'}
         </div>
         <button className="btn primary lg block" style={{ marginTop: 12 }} onClick={() => update(beginSession)}>
           <Icon name="plus" size={20} stroke={2.6} />Start workout
@@ -175,7 +175,7 @@ function IdleWorkout({ groups, onAdd }: { groups: BigGroupStatus[]; onAdd: (id: 
             {recent.map(s => (
               <div key={s.id} className="list-row">
                 <div className="grow">
-                  <div className="t session-title">{sessionTitle(s, exerciseById)}</div>
+                  <div className="t session-title">{pastSessionTitle(s, exerciseById)}</div>
                   <div className="s ellipsis">{dayLabel(s.finishedAt ?? s.startedAt)} · {s.exercises.length} exercises</div>
                 </div>
                 <button className="btn sm tonal" onClick={() => update(st => repeatSession(st, s))}><Icon name="repeat" size={15} />Repeat</button>

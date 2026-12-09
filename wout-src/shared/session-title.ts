@@ -56,3 +56,42 @@ export function sessionTitle(session: Pick<Session, 'name' | 'exercises'>, byId:
   if (!isAutoName(session.name)) return session.name;
   return sessionSummary(session, byId) || 'Empty workout';
 }
+
+import { bigGroupOf } from './big-groups.ts';
+import { exerciseMuscles, type Muscle } from './training-progress.ts';
+
+// Short muscle-group labels for workout titles (big groups first, then the exercise's primary mover).
+const BIG_LABEL = { chest: 'Chest', 'vertical-back': 'Back', 'horizontal-back': 'Back', hamstrings: 'Hamstrings', quads: 'Quads' } as const;
+const MUSCLE_LABEL: Record<Muscle, string> = {
+  chest: 'Chest', 'upper-back': 'Back', deltoids: 'Shoulders', biceps: 'Biceps', triceps: 'Triceps', forearm: 'Forearms',
+  trapezius: 'Traps', serratus: 'Core', abs: 'Core', obliques: 'Core', 'lower-back': 'Lower back', gluteal: 'Glutes',
+  quadriceps: 'Quads', hamstring: 'Hamstrings', adductors: 'Adductors', 'hip-flexors': 'Core', calves: 'Calves', tibialis: 'Shins',
+};
+export function muscleGroupLabel(exercise: Exercise | undefined): string | null {
+  if (!exercise) return null;
+  const big = bigGroupOf(exercise);
+  if (big) return BIG_LABEL[big];
+  const primary = Object.entries(exerciseMuscles(exercise)).find(([, credit]) => credit === 1)?.[0] as Muscle | undefined;
+  return primary ? MUSCLE_LABEL[primary] : exercise.bodypart === 'Core' ? 'Core' : null;
+}
+
+/** "Chest + Quads + Back": muscle groups by sets (most first), up to 4. */
+export function muscleTitle(session: Pick<Session, 'exercises'>, byId: Map<string, Exercise>, max = 4) {
+  const sets = new Map<string, number>(), first = new Map<string, number>();
+  session.exercises.forEach((e, i) => {
+    const label = muscleGroupLabel(byId.get(e.exerciseId));
+    if (!label) return;
+    const n = e.sets.filter(s => s.done && s.reps >= 1).length || e.sets.length;
+    sets.set(label, (sets.get(label) ?? 0) + n);
+    if (!first.has(label)) first.set(label, i);
+  });
+  const labels = [...sets.keys()].sort((a, b) => sets.get(b)! - sets.get(a)! || first.get(a)! - first.get(b)!);
+  if (!labels.length) return '';
+  return labels.length > max ? `${labels.slice(0, max).join(' + ')} + ${labels.length - max} more` : labels.join(' + ');
+}
+
+/** Title for a finished workout: custom name, else its muscle groups. */
+export function pastSessionTitle(session: Pick<Session, 'name' | 'exercises'>, byId: Map<string, Exercise>) {
+  if (!isAutoName(session.name)) return session.name;
+  return muscleTitle(session, byId) || sessionSummary(session, byId) || 'Workout';
+}

@@ -98,3 +98,13 @@ test('session titles: concise exercise summary unless a custom name is set', () 
   assert.equal(shortExerciseName({ id: 'x', name: 'Hammer Strength Iso-Lateral Row' }), 'Iso Row');
   assert.equal(shortExerciseName({ id: 'x', name: 'Incline Dumbbell Curl' }), 'Inc DB Curl');
 });
+
+import { muscleTitle, pastSessionTitle } from '../shared/session-title.ts';
+test('past workout titles list muscle groups by sets, custom names win', () => {
+  const mk = (name: string, ex: [string, number][]) => ({ name, exercises: ex.map(([id, n], i) => ({ id: 'e' + i, exerciseId: id, sets: Array.from({ length: n }, (_, j) => ({ id: `${i}${j}`, weight: 100, reps: 5, done: true })) })) });
+  assert.equal(muscleTitle(mk('x', [['squat', 3], ['incline-bench-press', 3], ['lat-pulldown', 2], ['machine-chest-fly', 3]]), exerciseById), 'Chest + Quads + Back');
+  assert.equal(muscleTitle(mk('x', [['bench-press', 3], ['hammer-curl', 2], ['dumbbell-lateral-raise', 3], ['seated-leg-curl', 1], ['dumbbell-shoulder-press', 2]]), exerciseById), 'Shoulders + Chest + Biceps + Hamstrings');
+  assert.equal(muscleTitle(mk('x', [['machine-row', 2], ['neutral-grip-pull-ups', 2], ['tricep-pushdown', 1]]), exerciseById), 'Back + Triceps');
+  assert.equal(pastSessionTitle(mk('Push Day', [['bench-press', 3]]), exerciseById), 'Push Day');
+  assert.equal(pastSessionTitle(mk('Freestyle workout', [['dips', 3]]), exerciseById), 'Chest');
+});

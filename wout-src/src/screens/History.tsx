@@ -9,10 +9,11 @@ import { ExerciseCard } from '../components/ExerciseCard.tsx';
 import { ExercisePicker } from '../components/ExercisePicker.tsx';
 import { Sheet } from '../components/Sheet.tsx';
 import { Icon } from '../components/Icon.tsx';
-import { DEFAULT_SESSION_NAME, isAutoName, sessionSummary, sessionTitle } from '../../shared/session-title.ts';
+import { DEFAULT_SESSION_NAME, isAutoName, muscleTitle, pastSessionTitle } from '../../shared/session-title.ts';
 import { exerciseById } from '../../shared/catalog.ts';
 import { ProfileButton, repeatSession } from './Workout.tsx';
-import { useRecordCounts } from './Recap.tsx';
+import { useRecordSummaries } from './Recap.tsx';
+import { RecordBadges } from '../components/RecordBadges.tsx';
 
 /** Latest timestamp in a session (start, finish or any set). */
 function latestTime(s: Session) {
@@ -56,7 +57,8 @@ export function HistoryScreen() {
   const { name } = useCatalog();
   const [open, setOpen] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
-  const records = useRecordCounts();
+  const summaries = useRecordSummaries();
+  const records = new Map([...summaries].map(([id, v]) => [id, v.total]));
   const sessions = useMemo(() => [...state.history].sort((a, b) => (b.finishedAt ?? b.startedAt) - (a.finishedAt ?? a.startedAt)), [state.history]);
   const months = useMemo(() => {
     const map = new Map<string, Session[]>();
@@ -86,17 +88,13 @@ export function HistoryScreen() {
                 <div key={s.id}>
                   <button className="list-row" onClick={() => setOpen(isOpen ? null : s.id)} aria-expanded={isOpen}>
                     <div className="grow">
-                      <div className="t session-title">{sessionTitle(s, exerciseById)}</div>
+                      <div className="t session-title">{pastSessionTitle(s, exerciseById)}</div>
                       <div className="s ellipsis">
                         {dayLabel(s.finishedAt ?? s.startedAt)} · {stats.sets} sets · {s.exercises.length} exercises · {whole(stats.volume)} lb
                       </div>
                       {latestTime(s) > Date.now() && <div className="tiny" style={{ color: 'var(--tertiary)', fontWeight: 700 }}>Dated later than now · not counted until then. Edit to fix the date.</div>}
                     </div>
-                    {(records.get(s.id) ?? 0) > 0 && (
-                      <span className="rec-badge" aria-label={`${records.get(s.id)} records`}>
-                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 01-10 0V4z" /></svg>{records.get(s.id)}
-                      </span>
-                    )}
+                    {summaries.get(s.id) && <RecordBadges c={summaries.get(s.id)!.categories} />}
                     <Icon name={isOpen ? 'chevronDown' : 'chevronRight'} size={18} />
                   </button>
                   {isOpen && (
@@ -140,7 +138,7 @@ function SessionEditor({ id, onClose }: { id: string; onClose: () => void }) {
     <Sheet title="Edit workout" onClose={onClose}>
       <div className="row" style={{ gap: 6 }}>
         <input className="input on-surface grow" aria-label="Workout name (leave empty for automatic)" maxLength={200}
-          defaultValue={isAutoName(session.name) ? '' : session.name} placeholder={sessionSummary(session, exerciseById) || 'Workout name'}
+          defaultValue={isAutoName(session.name) ? '' : session.name} placeholder={muscleTitle(session, exerciseById) || 'Workout name'}
           onBlur={e => { const n = e.target.value.trim() || DEFAULT_SESSION_NAME; if (n !== session.name) edit(s => ({ ...s, name: n })); }} />
         <input type="date" className="input on-surface" style={{ width: 160 }} aria-label="Workout date" value={dateInputValue(session.finishedAt ?? session.startedAt)}
           max={dateInputValue(Date.now())}

@@ -1,12 +1,12 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { exerciseById } from '../../shared/catalog.ts';
-import { buildAppearances, buildRecap, sessionTime, type RecapCard } from '../../shared/records.ts';
-import { sessionTitle } from '../../shared/session-title.ts';
+import { buildAppearances, buildRecap, recordCategories, sessionTime, type RecapCard, type RecordCategories } from '../../shared/records.ts';
+import { pastSessionTitle, sessionTitle } from '../../shared/session-title.ts';
 import { goalTime } from '../../shared/progress-goals.ts';
 import { useWout } from '../lib/store.tsx';
 import { go } from '../lib/hooks.ts';
 import { dayLabel, lb, shortDate, whole } from '../lib/format.ts';
-import { Icon } from '../components/Icon.tsx';
+import { Icon, type IconName } from '../components/Icon.tsx';
 
 const name = (id: string) => exerciseById.get(id)?.name ?? 'Exercise';
 const set = (s: { weight: number; reps: number }) => `${lb(s.weight)} × ${s.reps}`;
@@ -69,11 +69,11 @@ export function RecapScreen({ sessionId }: { sessionId: string }) {
   );
 }
 
-function Shell({ tone, kicker, kickerIcon, index, total, children }: { tone: string; kicker: string; kickerIcon?: boolean; index: number; total: number; children: ReactNode }) {
+function Shell({ tone, kicker, icon, index, total, children }: { tone: string; kicker: string; icon?: IconName; index: number; total: number; children: ReactNode }) {
   return (
     <section className={'rc ' + tone} aria-roledescription="card" aria-label={`${kicker}, card ${index + 1} of ${total}`}>
       <div className="rc-top">
-        <span className="rc-kicker">{kickerIcon && <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 01-10 0V4zM7 6H4a3 3 0 003 5M17 6h3a3 3 0 01-3 5" /></svg>}{kicker}</span>
+        <span className="rc-kicker">{icon && <Icon name={icon} size={14} stroke={2.4} />}{kicker}</span>
         <span className="rc-count">{index + 1} / {total}</span>
       </div>
       {children}
@@ -87,7 +87,7 @@ function CardView({ card: c, index, total, session }: { card: RecapCard; index: 
     case 'summary':
       return (
         <Shell tone="card" kicker="Workout" {...p}>
-          <div className="rc-title">{sessionTitle(session, exerciseById)}</div>
+          <div className="rc-title">{pastSessionTitle(session, exerciseById)}</div>
           <div className="rc-stats">
             <div className="a"><b>{c.sets}</b><span>sets</span></div>
             <div className="b"><b>{c.exercises}</b><span>exercises</span></div>
@@ -106,7 +106,7 @@ function CardView({ card: c, index, total, session }: { card: RecapCard; index: 
       );
     case 'levelup':
       return (
-        <Shell tone="bold" kicker="Level up" {...p}>
+        <Shell tone="bold" kicker="Level up" icon="milestone" {...p}>
           <div className="rc-name" style={{ marginTop: 20 }}>{name(c.exerciseId)}</div>
           <div className="rc-levels">{c.from} <span>→</span><br />{c.to}</div>
           {c.rating.kind !== 'tier' && <div className="rc-note">Stronger than {pctText(c.rating.value)}% of {c.refBw ? `lifters at ${lb(c.refBw, 0)} lb` : 'lifters'} in the community data{c.rating.kind === 'proxy' ? ' (machine estimate)' : ''}.</div>}
@@ -116,7 +116,7 @@ function CardView({ card: c, index, total, session }: { card: RecapCard; index: 
       );
     case 'jump':
       return (
-        <Shell tone="b" kicker="Big jump" kickerIcon {...p}>
+        <Shell tone="b" kicker="Big jump" icon="milestone" {...p}>
           <div className="rc-label">Percentile, best-to-date</div>
           <div className="rc-name">{name(c.exerciseId)}</div>
           <div className="rc-big">+{Math.round(c.toPct - c.fromPct)}<small> pts</small></div>
@@ -129,7 +129,7 @@ function CardView({ card: c, index, total, session }: { card: RecapCard; index: 
       );
     case 'e1rm':
       return (
-        <Shell tone="b" kicker="New record" kickerIcon {...p}>
+        <Shell tone="b" kicker="New record" icon="trophy" {...p}>
           <div className="rc-label">Best estimated 1RM</div>
           <div className="rc-name">{name(c.exerciseId)}</div>
           <div className="rc-big">{lb(c.value, 0)}<small> lb</small></div>
@@ -146,7 +146,7 @@ function CardView({ card: c, index, total, session }: { card: RecapCard; index: 
       const max = Math.max(...c.trend), min = Math.min(...c.trend), span = Math.max(1, max - min);
       const pts = c.trend.map((v, i) => `${(i / Math.max(1, c.trend.length - 1)) * 260 + 8},${62 - ((v - min) / span) * 52}`).join(' ');
       return (
-        <Shell tone="a" kicker="New record" kickerIcon {...p}>
+        <Shell tone="a" kicker="New record" icon="trophy" {...p}>
           <div className="rc-label">Heaviest weight</div>
           <div className="rc-name">{name(c.exerciseId)}</div>
           <div className="rc-big">{lb(c.set.weight)}<small> lb</small></div>
@@ -158,7 +158,7 @@ function CardView({ card: c, index, total, session }: { card: RecapCard; index: 
     }
     case 'goal':
       return (
-        <Shell tone="card" kicker={c.status === 'reached' ? 'Goal reached' : 'Goal progress'} kickerIcon={c.status === 'reached'} {...p}>
+        <Shell tone="card" kicker={c.status === 'reached' ? 'Goal reached' : 'Goal progress'} icon="target" {...p}>
           <div className="rc-label">{name(c.exerciseId)} · by {goalDateLabel(c.date)}</div>
           <div className="rc-big" style={{ fontSize: 46, lineHeight: '52px' }}>{set(c.target)}</div>
           <div className="rc-sub">Today's best set {set(c.todayBest)}</div>
@@ -173,7 +173,7 @@ function CardView({ card: c, index, total, session }: { card: RecapCard; index: 
       );
     case 'exVolume':
       return (
-        <Shell tone="c" kicker={c.allTime ? 'New record' : 'Best in a while'} kickerIcon {...p}>
+        <Shell tone="c" kicker={c.allTime ? 'New record' : 'Best in a while'} icon="volume" {...p}>
           <div className="rc-label">Most volume {c.allTime ? 'ever' : `of your last ${c.window}`}</div>
           <div className="rc-name">{name(c.exerciseId)}</div>
           <div className="rc-big">{whole(c.volume)}<small> lb</small></div>
@@ -186,7 +186,7 @@ function CardView({ card: c, index, total, session }: { card: RecapCard; index: 
       );
     case 'workout':
       return (
-        <Shell tone="c" kicker="Big session" kickerIcon {...p}>
+        <Shell tone="c" kicker="Big session" icon="volume" {...p}>
           <div className="rc-label">{c.metric === 'volume' ? 'Most total volume' : 'Most sets'} of your last {c.window} workouts</div>
           <div className="rc-big">{c.metric === 'volume' ? whole(c.value) : c.value}<small>{c.metric === 'volume' ? ' lb' : ' sets'}</small></div>
           <div className="rc-sub">Previous best {c.metric === 'volume' ? `${whole(c.previousBest)} lb` : `${c.previousBest} sets`}</div>
@@ -194,7 +194,7 @@ function CardView({ card: c, index, total, session }: { card: RecapCard; index: 
       );
     case 'consistency':
       return (
-        <Shell tone="d" kicker="Consistency" {...p}>
+        <Shell tone="d" kicker="Consistency" icon="flame" {...p}>
           <div className="rc-big" style={{ marginTop: 18 }}>{c.workouts14}<small> workouts</small></div>
           <div className="rc-sub" style={{ fontWeight: 800 }}>in the last 14 days</div>
           <div className="rc-note" style={{ marginTop: 4 }}>{c.weekStreak >= 2 ? `${c.weekStreak} weeks in a row with 2+ workouts.` : 'A steady rhythm — keep it going.'}</div>
@@ -222,9 +222,9 @@ function CardView({ card: c, index, total, session }: { card: RecapCard; index: 
 }
 
 function shareText(c: RecapCard | undefined, session: Parameters<typeof sessionTitle>[0]): string {
-  if (!c) return sessionTitle(session, exerciseById);
+  if (!c) return pastSessionTitle(session, exerciseById);
   switch (c.kind) {
-    case 'summary': return `${sessionTitle(session, exerciseById)} — ${c.sets} sets, ${whole(c.volume)} lb${c.records ? `, ${c.records} record${c.records === 1 ? '' : 's'}` : ''}`;
+    case 'summary': return `${pastSessionTitle(session, exerciseById)} — ${c.sets} sets, ${whole(c.volume)} lb${c.records ? `, ${c.records} record${c.records === 1 ? '' : 's'}` : ''}`;
     case 'levelup': return `Level up on ${name(c.exerciseId)}: ${c.from} → ${c.to}`;
     case 'jump': return `${name(c.exerciseId)}: +${Math.round(c.toPct - c.fromPct)} percentile points in ${c.days} days`;
     case 'e1rm': return `New best ${name(c.exerciseId)} est. 1RM: ${lb(c.value, 0)} lb (from ${set(c.from)})`;
@@ -237,14 +237,14 @@ function shareText(c: RecapCard | undefined, session: Parameters<typeof sessionT
   }
 }
 
-/** Record count per finished workout, for History badges. */
-export function useRecordCounts() {
+/** Record categories and total per finished workout, for History badges. */
+export function useRecordSummaries() {
   const { state } = useWout();
   return useMemo(() => {
     const all = buildAppearances(state, exerciseById);
-    return new Map(state.history.map(s => {
+    return new Map<string, { total: number; categories: RecordCategories }>(state.history.map(s => {
       const cards = buildRecap(state, exerciseById, s.id, all);
-      return [s.id, cards[0]?.kind === 'summary' ? cards[0].records : 0];
+      return [s.id, { total: cards[0]?.kind === 'summary' ? cards[0].records : 0, categories: recordCategories(cards) }];
     }));
   }, [state]);
 }

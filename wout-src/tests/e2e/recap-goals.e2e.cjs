@@ -51,14 +51,14 @@ async function logWorkout(p, weight, reps) {
   ok(/record/.test(await p.locator('.recap h1').innerText()), 'heavier set breaks records: ' + await p.locator('.recap h1').innerText());
   const recapUrl = p.url();
   await p.goto(BASE + '/wout/#/history'); await p.waitForTimeout(200);
-  const firstBadge = await p.locator('.group .list-row').first().locator('.rec-badge').count();
+  const firstBadge = await p.locator('.group .list-row').first().locator('.rec-badges').count();
   ok(firstBadge === 1, 'newest workout has a record badge');
   await p.locator('.group .list-row').first().click();
   await p.getByRole('button', { name: 'Edit', exact: true }).click();
   const w = p.getByRole('dialog').getByLabel('Set 1 weight in pounds');
   await w.fill('100'); await p.keyboard.press('Enter'); await p.waitForTimeout(200);
   await p.keyboard.press('Escape'); await p.waitForTimeout(300);
-  ok(await p.locator('.group .list-row').first().locator('.rec-badge').count() === 0, 'editing the set down removes the record badge');
+  ok(await p.locator('.group .list-row').first().locator('.rec-badges').count() === 0, 'editing the set down removes the record badge');
   await p.goto(recapUrl); await p.locator('.recap').waitFor();
   ok(!/record/.test(await p.locator('.recap h1').innerText()), 'recap recomputes after edit: ' + await p.locator('.recap h1').innerText());
 

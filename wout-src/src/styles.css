@@ -493,3 +493,12 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { -webkit-app
 .goal-meter.good, .goal-meter.reached { background: var(--rc-c); } .goal-meter.stretch { background: var(--rc-d); }
 .goal-scale { position: relative; height: 10px; border-radius: 5px; margin: 10px 0 6px; background: linear-gradient(90deg, #8fd3ad 0%, #8fd3ad 55%, #f6c39c 55%, #f6c39c 80%, #f1a0a0 80%); }
 .goal-scale .knob { position: absolute; top: -5px; width: 20px; height: 20px; margin-left: -10px; box-sizing: border-box; border-radius: 10px; background: #ffffff; border: 4px solid var(--ink); transition: left 0.2s; }
+/* Record category chips (History rows) */
+.rec-badges { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; flex-shrink: 0; max-width: 140px; }
+.rec-chip { display: inline-flex; align-items: center; gap: 2px; height: 22px; min-width: 22px; justify-content: center; padding: 0 5px; border-radius: 11px; font-size: 11.5px; font-weight: 800; color: var(--ink); }
+.rec-chip b { font-weight: 800; }
+.rec-chip.strength { background: var(--rc-accent); color: var(--rc-on-bold); }
+.rec-chip.milestone { background: var(--rc-b); }
+.rec-chip.volume { background: var(--rc-c); }
+.rec-chip.goal { background: var(--rc-a); }
+.rec-chip.streak { background: var(--rc-d); color: #a3430d; }

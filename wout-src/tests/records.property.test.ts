@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { exerciseById } from '../shared/catalog.ts';
-import { buildRecap, sessionTime, type RecapCard, VOLUME_WINDOW, MIN_PRIOR_APPEARANCES, MIN_PRIOR_WORKOUTS, JUMP_WINDOWS, MIN_JUMP, NEAR_MISS_RATIO, MAX_CARDS } from '../shared/records.ts';
+import { buildRecap, recordCategories, sessionTime, type RecapCard, VOLUME_WINDOW, MIN_PRIOR_APPEARANCES, MIN_PRIOR_WORKOUTS, JUMP_WINDOWS, MIN_JUMP, NEAR_MISS_RATIO, MAX_CARDS } from '../shared/records.ts';
 import { bodyweightAt, bodyweightStandards, isAddedWeight, latestBodyweight, oneRepMax, percentile } from '../shared/strength.ts';
 import { emptyState, levels, validateState, type Session, type WorkoutState } from '../shared/workout.ts';
 
@@ -163,6 +163,11 @@ function check(state: WorkoutState, s: Session) {
   // record count = distinct records (heaviest + e1rm + volume + workout + goals reached)
   assert.equal((cards[0] as Extract<RecapCard, { kind: 'summary' }>).records,
     of(cards, 'heaviest').length + of(cards, 'e1rm').length + of(cards, 'exVolume').length + of(cards, 'workout').length + of(cards, 'goal').filter(g => g.status === 'reached').length);
+  // categories: strength + volume + goal equals the record total; milestones only accompany a strength record
+  const cat = recordCategories(cards);
+  assert.equal(cat.strength + cat.volume + cat.goal, (cards[0] as Extract<RecapCard, { kind: 'summary' }>).records, 'category counts add up');
+  if (cat.milestone) assert.ok(cat.strength > 0, 'milestone implies a strength record');
+  assert.equal(cat.streak, of(cards, 'consistency').length > 0);
   return cards;
 }
 
