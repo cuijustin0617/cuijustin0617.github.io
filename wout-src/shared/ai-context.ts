@@ -12,21 +12,33 @@ export type ChatMessage = { role: 'system' | 'user' | 'assistant'; content: stri
 
 const fmtDate = (at: number) => new Date(at).toISOString().slice(0, 10);
 
-export function trainingBrief(state: WorkoutState, catalog: Exercise[], now = Date.now(), maxWorkouts = 8) {
+/**
+ * Recent workouts in compact notation. `days` limits the window (null = all history); the text is
+ * kept under `maxChars` by dropping the oldest workouts, with a note saying how many were left out.
+ */
+export function trainingBrief(state: WorkoutState, catalog: Exercise[], now = Date.now(), opts: { days?: number | null; maxWorkouts?: number; maxChars?: number } = {}) {
+  const { days = null, maxWorkouts = opts.days === undefined ? 8 : Infinity, maxChars = 60_000 } = opts;
   const byId = new Map(catalog.map(e => [e.id, e]));
-  const lines: string[] = [];
+  const head: string[] = [];
   const bw = state.profile.bodyweight;
-  lines.push(`Lifter: ${state.profile.sex}${bw ? `, ${Math.round(bw)} lb bodyweight` : ''}. Weights in lb.`);
-  const recent = [...state.history].filter(s => (s.finishedAt ?? s.startedAt) <= now)
-    .sort((a, b) => (b.finishedAt ?? b.startedAt) - (a.finishedAt ?? a.startedAt)).slice(0, maxWorkouts);
-  lines.push(`Recent workouts (newest first, done sets as weight×reps):`);
-  for (const s of recent) {
+  head.push(`Lifter: ${state.profile.sex}${bw ? `, ${Math.round(bw)} lb bodyweight` : ''}. Weights in lb. Today is ${fmtDate(now)}.`);
+  const all = [...state.history].filter(s => (s.finishedAt ?? s.startedAt) <= now)
+    .sort((a, b) => (b.finishedAt ?? b.startedAt) - (a.finishedAt ?? a.startedAt));
+  const inWindow = all.filter(s => days === null || (s.finishedAt ?? s.startedAt) >= now - days * 86_400_000).slice(0, maxWorkouts);
+  const rows: string[] = [];
+  for (const s of inWindow) {
     const parts = s.exercises.map(e => {
       const done = e.sets.filter(x => x.done && x.reps >= 1);
       return done.length ? `${shortExerciseName(byId.get(e.exerciseId), e.exerciseId)} ${done.map(x => `${x.weight}×${x.reps}`).join(', ')}` : '';
     }).filter(Boolean);
-    if (parts.length) lines.push(`- ${fmtDate(s.finishedAt ?? s.startedAt)} (${muscleTitle(s, byId)}): ${parts.join('; ')}${s.note ? ` — note: "${s.note.slice(0, 200)}"` : ''}`);
+    if (parts.length) rows.push(`- ${fmtDate(s.finishedAt ?? s.startedAt)} (${muscleTitle(s, byId)}): ${parts.join('; ')}${s.note ? ` — note: "${s.note.slice(0, 200)}"` : ''}`);
   }
+  // Fit the budget: keep the newest workouts.
+  let used = head.join('\n').length + 200, kept = 0;
+  for (const r of rows) { if (used + r.length + 1 > maxChars) break; used += r.length + 1; kept++; }
+  const windowLabel = days === null ? 'all history' : `last ${days} days`;
+  const lines = [...head, `Workouts (${windowLabel}, newest first, done sets as weight×reps): ${rows.length} total${kept < rows.length ? `, ${rows.length - kept} oldest left out to fit` : ''}${all.length > inWindow.length && days !== null ? `; ${all.length - inWindow.length} older workouts outside the window` : ''}.`, ...rows.slice(0, kept)];
+  if (!rows.length) lines.push('- (no workouts in this window)');
   lines.push('Big muscle groups, trained longest ago first:');
   for (const g of rankBigGroups({ ...state, active: null }, catalog, now)) lines.push(`- ${g.name}: ${sinceLabel(g.daysAgo).toLowerCase()}, ${g.sets7d} sets in 7 days`);
   return lines.join('\n');
@@ -59,13 +71,18 @@ function activeText(state: WorkoutState, catalog: Exercise[]) {
   return ['Workout in progress right now:', ...a.exercises.map(e => `- ${byId.get(e.exerciseId)?.name ?? e.exerciseId}: ${e.sets.map(s => `${s.weight}×${s.reps}${s.done ? ' ✓' : ''}`).join(', ')}`)].join('\n');
 }
 
-/** First message of a coach chat: everything the coach knows, then the question. */
-export function coachMessages(state: WorkoutState, catalog: Exercise[], question: string, opts: { routine?: Routine | null; now?: number } = {}): ChatMessage[] {
+export const SEARCH_NOTE = ' You can search the web: use it for research, technique, programming or anything not in the data, and cite sources. Don\'t search for things the workout data already answers.';
+
+/** Messages for a coach chat: everything the coach knows goes with the first question; later turns follow. */
+export function coachMessages(state: WorkoutState, catalog: Exercise[], turns: { role: 'user' | 'assistant'; content: string }[],
+  opts: { routine?: Routine | null; now?: number; days?: number | null; search?: boolean } = {}): ChatMessage[] {
   const now = opts.now ?? Date.now();
-  const parts = [trainingBrief(state, catalog, now), strengthSummary(state, catalog, now), activeText(state, catalog), opts.routine ? routineText(opts.routine) : ''].filter(Boolean);
+  const first = turns[0]?.content ?? '';
+  const parts = [trainingBrief(state, catalog, now, { days: opts.days ?? null }), strengthSummary(state, catalog, now), activeText(state, catalog), opts.routine ? routineText(opts.routine) : ''].filter(Boolean);
   return [
-    { role: 'system', content: COACH_SYSTEM },
-    { role: 'user', content: `${parts.join('\n\n')}\n\nQuestion: ${question}` },
+    { role: 'system', content: COACH_SYSTEM + (opts.search ? SEARCH_NOTE : '') },
+    { role: 'user', content: `${parts.join('\n\n')}\n\nQuestion: ${first}` },
+    ...turns.slice(1).map(t => ({ role: t.role, content: t.content }) as ChatMessage),
   ];
 }
 

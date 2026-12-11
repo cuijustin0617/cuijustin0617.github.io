@@ -30,7 +30,7 @@ const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) failure
   const coach = p.getByRole('dialog', { name: 'AI coach' });
   await coach.waitFor();
   ok(await coach.locator('.coach-suggest button').count() >= 3, 'empty chat shows suggested questions');
-  ok(/Claude Opus 5\.5/.test(await coach.locator('.coach-model').innerText()), 'header shows the current model');
+  ok(/Opus 5\.5 · 1 month · Web/.test(await coach.locator('.coach-model').innerText()), 'header shows model, history window and web search');
   await p.screenshot({ path: `${OUT}/coach-empty-${STYLE || 'expr'}-${SCHEME || 'light'}.png` });
 
   // First question via suggestion → Markdown answer
@@ -54,7 +54,11 @@ const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) failure
   const log = await (await p.request.get(BASE + '/__ai')).json();
   const mine = log.slice(-2);
   ok(mine[0].count === 2 && mine[1].count === 4, `requests carry history (${mine.map(x => x.count)})`);
-  ok(/Recent workouts/.test(mine[0].first) && /Strength \(best/.test(mine[0].first) && !mine[0].first.includes(email) && !/Sam Lee/.test(mine[0].first), 'context has workouts + strength, no name or email');
+  ok(/Workouts \(last 30 days/.test(mine[0].first) && /Strength \(best/.test(mine[0].first) && !mine[0].first.includes(email) && !/Sam Lee/.test(mine[0].first), 'context has workouts + strength, no name or email');
+  ok(mine.every(x => x.search === true) && /search the web/.test(mine[0].system), 'web search is on by default and sent to the server');
+  const src = coach.locator('.msg.ai').first().locator('.sources a');
+  ok(await src.count() === 1 && await src.getAttribute('href') === 'https://example.org/squat-guide' && await src.getAttribute('target') === '_blank', 'sources: https only, deduplicated, open in a new tab');
+  ok(/searched the web 2×/.test(await coach.locator('.msg-meta').first().innerText()), 'answer shows how many searches it made');
   await p.screenshot({ path: `${OUT}/coach-chat-${STYLE || 'expr'}-${SCHEME || 'light'}.png` });
 
   // Copy answer
@@ -64,12 +68,24 @@ const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) failure
 
   // Model picker in the header → next request uses it, Profile reflects it
   await coach.locator('.coach-model').click();
+  const settings = coach.getByRole('radiogroup', { name: 'History the coach sees' });
+  ok(await settings.getByRole('radio', { name: '1 month' }).getAttribute('aria-checked') === 'true', 'settings: 1 month is the default window');
+  const est1 = await coach.locator('.coach-panel .tiny').first().innerText();
+  await settings.getByRole('radio', { name: 'All' }).click();
+  const estAll = await coach.locator('.coach-panel .tiny').first().innerText();
+  const n = t => Number((t.match(/^(\d+) workout/) ?? [])[1]);
+  ok(n(estAll) === 10 && n(est1) < 10, `settings: window changes workouts sent (1 month ${n(est1)}, all ${n(estAll)})`);
+  await coach.getByRole('switch', { name: 'Web search' }).click();
+  await p.screenshot({ path: `${OUT}/coach-settings-${STYLE || 'expr'}-${SCHEME || 'light'}.png` });
   await coach.getByRole('radio', { name: /Claude Haiku 5\.5/ }).click();
   await coach.getByLabel('Message the coach').fill('Quick check');
   await coach.getByRole('button', { name: 'Send' }).click();
   await p.waitForFunction(() => document.querySelectorAll('.msg.ai .md').length === 3);
   const log2 = await (await p.request.get(BASE + '/__ai')).json();
   ok(log2.at(-1).model === 'claude-haiku-5-5', 'chosen model sent to the server');
+  ok(log2.at(-1).search === false && !/search the web/.test(log2.at(-1).system), 'web search off is respected');
+  ok(/Workouts \(all history/.test(log2.at(-1).first) && /: 10 total\./.test(log2.at(-1).first), 'All history window sends every workout');
+  ok(await coach.locator('.msg.ai').nth(2).locator('.sources').count() === 0, 'no sources without search');
   ok(/Haiku/.test(await coach.locator('.msg-meta').nth(2).innerText()), 'answer labelled with the new model');
 
   // Error + retry
@@ -77,6 +93,23 @@ const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) failure
   await p.keyboard.press('Enter');
   await coach.getByRole('alert').waitFor();
   ok(/529/.test(await coach.getByRole('alert').innerText()), 'server error shown with Retry');
+  // Past chats: this chat is saved, survives a reload, reopens, resumes an unanswered question
+  await p.keyboard.press('Escape'); await p.waitForTimeout(150);
+  await p.reload(); await p.waitForTimeout(500);
+  await p.locator('.fab').click(); await coach.waitFor();
+  ok(/Haiku 5\.5 · All$/.test((await coach.locator('.coach-model').innerText()).trim()), 'settings persist across reload');
+  await coach.getByRole('button', { name: 'Past chats' }).click();
+  const rows = coach.locator('.coach-chat-row');
+  ok(await rows.count() === 1 && /4 questions/.test(await rows.first().innerText()), 'past chat listed with its question count');
+  await p.screenshot({ path: `${OUT}/coach-chats-${STYLE || 'expr'}-${SCHEME || 'light'}.png` });
+  await rows.first().locator('button.grow').click();
+  ok(await coach.locator('.msg.user').count() === 4 && await coach.locator('.msg.ai').count() === 3, 'reopened chat shows every message');
+  ok(await coach.locator('.msg.ai').first().locator('.sources a').count() === 1, 'saved sources come back');
+  const before = (await (await p.request.get(BASE + '/__ai')).json()).length;
+  await coach.getByRole('button', { name: 'Get an answer' }).click();
+  await coach.getByRole('alert').waitFor();
+  const after = await (await p.request.get(BASE + '/__ai')).json();
+  ok(after.length === before + 1 && after.at(-1).count === 8, 'unanswered question can be resumed (sends the whole chat)');
   // New chat resets
   await coach.getByRole('button', { name: 'New chat' }).click();
   ok(await coach.locator('.msg').count() === 0 && await coach.locator('.coach-suggest').count() === 1, 'New chat clears the conversation');
@@ -86,8 +119,16 @@ const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) failure
   await coach.locator('.msg.ai .md').first().waitFor();
   const over = await p.evaluate(() => { const s = document.querySelector('.coach-scroll'); return s.scrollWidth - s.clientWidth; });
   ok(over <= 0, '320px: chat has no horizontal overflow (tables scroll inside their own box)');
+  await coach.getByRole('button', { name: 'Past chats' }).click();
+  ok(await rows.count() === 2, 'second chat saved');
+  await rows.first().getByRole('button', { name: /^Delete chat:/ }).click();
+  ok(await rows.count() === 1, 'delete removes one chat');
+  p.once('dialog', d => d.accept());
+  await coach.getByRole('button', { name: 'Delete all chats' }).click();
+  ok(await rows.count() === 0 && /No saved chats yet/.test(await coach.locator('.coach-chats').innerText()), 'delete all clears the list');
+  await p.keyboard.press('Escape'); await p.waitForTimeout(100);
   await p.keyboard.press('Escape'); await p.waitForTimeout(150);
-  ok(await p.getByRole('dialog', { name: 'AI coach' }).count() === 0, 'Escape closes the coach');
+  ok(await p.getByRole('dialog', { name: 'AI coach' }).count() === 0, 'Escape closes the panel, then the coach');
   await p.setViewportSize({ width: 390, height: 844 });
 
   // Profile model list

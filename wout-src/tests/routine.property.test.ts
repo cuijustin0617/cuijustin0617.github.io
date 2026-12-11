@@ -140,7 +140,7 @@ test('AI context: contains workouts and plan, never account details', () => {
   const r = suggestRoutine(state, catalog, NOW)!;
   const msgs = routineMessages(state, catalog, r, 'Is this good?', NOW);
   const text = msgs.map(m => m.content).join('\n');
-  assert.match(text, /Recent workouts/); assert.match(text, /Suggested workout/); assert.match(text, /Question: Is this good\?/);
+  assert.match(text, /Workouts \(/); assert.match(text, /Suggested workout/); assert.match(text, /Question: Is this good\?/);
   assert.doesNotMatch(text, /@|email/i);
   assert.ok(text.length < 24_000);
   assert.doesNotMatch(trainingBrief(state, catalog, NOW), /999×5/, 'future-dated workout leaked into AI context');

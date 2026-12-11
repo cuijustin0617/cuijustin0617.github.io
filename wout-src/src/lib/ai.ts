@@ -35,15 +35,15 @@ export function useAiModel() {
   return useSyncExternalStore(cb => { listeners.add(cb); return () => listeners.delete(cb); }, getAiModel, getAiModel);
 }
 
-export type AiAnswer = { text: string; model: string };
+export type AiAnswer = { text: string; model: string; sources: { url: string; title: string }[]; searches: number };
 
-export async function askAI(messages: ChatMessage[], signal?: AbortSignal, model: AiModelId = getAiModel()): Promise<AiAnswer> {
+export async function askAI(messages: ChatMessage[], signal?: AbortSignal, model: AiModelId = getAiModel(), search = false): Promise<AiAnswer> {
   const url = endpointUrl();
   if (!url) throw new ApiError('AI is not connected yet.', 503);
   const headers: Record<string, string> = { 'content-type': 'application/json', ...(await api.authHeaders()) };
   let res: Response;
   try {
-    res = await fetch(url, { method: 'POST', headers, body: JSON.stringify({ messages, model }), signal });
+    res = await fetch(url, { method: 'POST', headers, body: JSON.stringify({ messages, model, search }), signal });
   } catch (e) {
     if ((e as Error).name === 'AbortError') throw e;
     throw new ApiError('Could not reach the AI service. Check your connection.', 0);
@@ -53,5 +53,10 @@ export async function askAI(messages: ChatMessage[], signal?: AbortSignal, model
   // Our function returns { text, model }; a raw OpenAI-compatible response is accepted too.
   const text: unknown = data?.text ?? data?.choices?.[0]?.message?.content;
   if (typeof text !== 'string' || !text.trim()) throw new ApiError('The AI returned an empty answer.', 502);
-  return { text: text.trim(), model: typeof data?.model === 'string' ? data.model : model };
+  // Sources: only well-formed https links, deduplicated, at most 8.
+  const seen = new Set<string>();
+  const sources = (Array.isArray(data?.sources) ? data.sources : [])
+    .filter((x: any) => x && typeof x.url === 'string' && /^https:\/\//.test(x.url) && !seen.has(x.url) && seen.add(x.url))
+    .slice(0, 8).map((x: any) => ({ url: x.url as string, title: typeof x.title === 'string' ? x.title.slice(0, 200) : '' }));
+  return { text: text.trim(), model: typeof data?.model === 'string' ? data.model : model, sources, searches: Number.isFinite(data?.searches) ? Number(data.searches) : 0 };
 }

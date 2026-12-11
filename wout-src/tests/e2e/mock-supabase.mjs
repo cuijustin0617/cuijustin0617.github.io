@@ -47,11 +47,13 @@ http.createServer(async (req, res) => {
     if (req.method === 'OPTIONS') return send(res, 204, '');
     if (!uid) return send(res, 401, { error: 'Sign in to use AI.' });
     const msgs = json?.messages ?? [];
-    aiLog.push({ model: json?.model, count: msgs.length, first: msgs[1]?.content ?? '' });
+    aiLog.push({ model: json?.model, search: json?.search === true, count: msgs.length, system: msgs[0]?.content ?? '', first: msgs[1]?.content ?? '' });
     const q = msgs.at(-1)?.content ?? '';
     if (/fail/i.test(q)) return send(res, 502, { error: 'Claude API error 529' });
     const text = `**Short answer:** yes.\n\n## Plan\n1. Squat 3×5 at \`185 lb\`\n2. Row 3×8\n   - pause 1s\n\n| Lift | Sets |\n|:--|--:|\n| Squat | 3 |\n| Row | 3 |\n\n> Turn ${msgs.filter(m => m.role === 'user').length}`;
-    return send(res, 200, { text, model: json?.model ?? 'claude-opus-5-5' });
+    const web = json?.search === true;
+    return send(res, 200, { text, model: json?.model ?? 'claude-opus-5-5', searches: web ? 2 : 0,
+      sources: web ? [{ url: 'https://example.org/squat-guide', title: 'Squat programming guide' }, { url: 'javascript:alert(1)', title: 'bad' }, { url: 'https://example.org/squat-guide', title: 'dupe' }] : [] });
   }
   if (p === '/__ai') return send(res, 200, aiLog);
   if (p === '/__rows') return send(res, 200, [...rows.values()]);

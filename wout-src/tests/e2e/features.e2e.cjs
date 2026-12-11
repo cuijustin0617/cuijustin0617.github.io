@@ -34,7 +34,7 @@ const overflow = p => p.evaluate(() => document.documentElement.scrollWidth - wi
   await coach.getByRole('button', { name: 'Send' }).click();
   await coach.getByRole('button', { name: /Copy question with my data/ }).click(); await p.waitForTimeout(200);
   const clip = await p.evaluate(() => navigator.clipboard.readText());
-  ok(/Recent workouts/.test(clip) && /Suggested workout/.test(clip) && !/@/.test(clip), 'AI fallback copies prompt with workouts, no email');
+  ok(/Workouts \(/.test(clip) && /Suggested workout/.test(clip) && !/@/.test(clip), 'AI fallback copies prompt with workouts, no email');
   await p.keyboard.press('Escape'); await p.waitForTimeout(250);
   const planned = await card.locator('.routine-name').allInnerTexts();
   const sets = await card.locator('.routine-n').allInnerTexts();
@@ -85,7 +85,14 @@ const overflow = p => p.evaluate(() => document.documentElement.scrollWidth - wi
   // text contrast check on each tile
   const contrast = await tiles.evaluateAll(ts => ts.map(t => { const cs = getComputedStyle(t); const lum = c => { const [r, g, b] = c.match(/\d+/g).slice(0, 3).map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; }; const a = lum(cs.color), bb = lum(cs.backgroundColor); return (Math.max(a, bb) + 0.05) / (Math.min(a, bb) + 0.05); }));
   ok(Math.min(...contrast) >= 4.5, 'tile text contrast ≥ 4.5: min ' + Math.min(...contrast).toFixed(2));
-  await p.screenshot({ path: `${OUT}/f-grid-${STYLE || 'expr'}.png`, fullPage: true });
+  // Boxed by big muscle group; every tile above the nav bar without scrolling
+  const groups = await p.locator('.sg-group').evaluateAll(gs => gs.map(g => [g.querySelector('.sg-group-label').textContent, [...g.querySelectorAll('.sg-name')].map(x => x.textContent)]));
+  const G = Object.fromEntries(groups);
+  ok(groups.length >= 5 && groups.reduce((k, [, l]) => k + l.length, 0) === n, 'grid boxed by muscle group: ' + groups.map(([g, l]) => `${g} ${l.length}`).join(', '));
+  ok(G['Chest']?.includes('Bench Press') && G['Quads']?.includes('Squat') && G['Vertical back']?.includes('Lat Pulldown') && (G['Hamstrings'] ?? []).some(x => /Leg Curl|Romanian/.test(x)), 'lifts land in the right group');
+  const fit = await p.evaluate(() => { const dock = document.querySelector('.dock').getBoundingClientRect().top; return { dock, bottom: Math.max(...[...document.querySelectorAll('.sg-tile')].map(t => t.getBoundingClientRect().bottom)), y: scrollY }; });
+  ok(fit.y === 0 && fit.bottom <= fit.dock, `all tiles visible above the nav without scrolling (${Math.round(fit.bottom)} ≤ ${Math.round(fit.dock)})`);
+  await p.screenshot({ path: `${OUT}/f-grid-${STYLE || 'expr'}.png` });
   await tiles.first().click(); await p.waitForTimeout(200);
   ok(/Best est\. 1RM from/.test(await p.getByRole('dialog').innerText()), 'tile opens details');
   await p.keyboard.press('Escape');

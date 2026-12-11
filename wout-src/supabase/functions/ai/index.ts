@@ -5,7 +5,9 @@
 //   1. Edge Functions → Deploy a new function → Via editor. Name it "ai", paste this file, Deploy.
 //   2. Edge Functions → Secrets: add ANTHROPIC_API_KEY (from platform.claude.com → API keys).
 //   3. In wout/config.min.js add:  ai: { endpoint: "supabase" },
-// The app sends the model picked in Profile; only the models below are accepted.
+// The app sends the model picked in Profile (only the models below are accepted) and whether the coach may
+// search the web. Web search is on for Claude organizations unless an admin turned it off at
+// platform.claude.com/settings/capabilities; it costs $10 per 1,000 searches plus tokens.
 // Optional secrets: CLAUDE_MODEL (default when the app sends none, default claude-opus-5-5),
 // AI_EFFORT (low | medium | high, default medium), ALLOWED_ORIGIN (default https://cuijustin0617.github.io).
 import Anthropic from 'npm:@anthropic-ai/sdk@1';
@@ -51,8 +53,8 @@ Deno.serve(async req => {
 
   const body = await req.json().catch(() => null);
   const messages: unknown = body?.messages;
-  if (!Array.isArray(messages) || !messages.length || messages.length > 20 || !messages.every(valid)) return json({ error: 'Bad request.' }, 400);
-  if (messages.reduce((n, m) => n + m.content.length, 0) > 24_000) return json({ error: 'Too much context.' }, 413);
+  if (!Array.isArray(messages) || !messages.length || messages.length > 60 || !messages.every(valid)) return json({ error: 'Bad request.' }, 400);
+  if (messages.reduce((n, m) => n + m.content.length, 0) > 300_000) return json({ error: 'Too much context. Pick a shorter history window in coach settings.' }, 413);
 
   // The app sends OpenAI-style messages; Claude takes system text as a top-level field.
   const system = messages.filter(m => m.role === 'system').map(m => m.content).join('\n\n');
@@ -60,24 +62,50 @@ Deno.serve(async req => {
   if (turns[0]?.role !== 'user') return json({ error: 'Bad request.' }, 400);
   const model = typeof body?.model === 'string' && MODELS[body.model] ? body.model : DEFAULT_MODEL;
   const opts = MODELS[model];
+  const search = body?.search === true;
 
   try {
-    const response = await claude.beta.messages.create({
-      model,
-      max_tokens: 16000,
-      output_config: { effort: opts.effort ?? EFFORT },
-      // If Claude declines on a safety classifier, retry on the API's default fallback model.
-      ...(opts.fallback ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const } : {}),
-      ...(system ? { system } : {}),
-      messages: turns,
-    });
-    if (response.stop_reason === 'refusal') return json({ error: 'Claude declined to answer that. Try rephrasing.' }, 422);
-    const text = response.content.flatMap(b => (b.type === 'text' ? [b.text] : [])).join('\n').trim();
-    return text ? json({ text, model: response.model }) : json({ error: 'Empty answer.' }, 502);
+    const convo: Anthropic.Beta.Messages.BetaMessageParam[] = turns;
+    const parts: string[] = [];
+    const sources = new Map<string, string>();
+    let searches = 0;
+    let served = model;
+    // A search turn can pause (stop_reason "pause_turn"); resend the paused content unchanged to let it finish.
+    for (let round = 0; round < 5; round++) {
+      const response = await claude.beta.messages.create({
+        model,
+        max_tokens: 16000,
+        output_config: { effort: opts.effort ?? EFFORT },
+        // If Claude declines on a safety classifier, retry on the API's default fallback model.
+        ...(opts.fallback ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const } : {}),
+        ...(system ? { system } : {}),
+        ...(search ? { tools: [{ type: 'web_search_20260318' as const, name: 'web_search' as const, max_uses: 4 }] } : {}),
+        messages: convo,
+      });
+      served = response.model;
+      searches += response.usage.server_tool_use?.web_search_requests ?? 0;
+      if (response.stop_reason === 'refusal') return json({ error: 'Claude declined to answer that. Try rephrasing.' }, 422);
+      for (const block of response.content) {
+        if (block.type !== 'text') continue;
+        parts.push(block.text);
+        for (const c of block.citations ?? []) {
+          if (c.type === 'web_search_result_location' && /^https:\/\//.test(c.url) && !sources.has(c.url)) sources.set(c.url, c.title ?? '');
+        }
+      }
+      if (response.stop_reason !== 'pause_turn') break;
+      // The next response continues this same turn, so its text is appended to what we have.
+      convo.push({ role: 'assistant', content: response.content });
+    }
+    // With citations, the answer arrives split across text blocks; join them as written.
+    const text = parts.join('').trim();
+    return text
+      ? json({ text, model: served, searches, sources: [...sources].slice(0, 8).map(([url, title]) => ({ url, title })) })
+      : json({ error: 'Empty answer.' }, 502);
   } catch (e) {
     if (e instanceof Anthropic.AuthenticationError) return json({ error: 'The Claude API key on the server is invalid.' }, 502);
     if (e instanceof Anthropic.RateLimitError) return json({ error: 'AI is busy. Try again in a minute.' }, 429);
     if (e instanceof Anthropic.NotFoundError || e instanceof Anthropic.PermissionDeniedError) return json({ error: `Your Claude account can't use ${model}. Pick another model in Profile.` }, 502);
+    if (e instanceof Anthropic.BadRequestError && search && /web.?search|server.?tool|capabilit/i.test(e.message)) return json({ error: 'Web search is turned off for your Claude organization. Turn it off in coach settings, or enable it at platform.claude.com/settings/capabilities.' }, 502);
     if (e instanceof Anthropic.APIError) return json({ error: `Claude API error ${e.status ?? ''}`.trim() }, 502);
     return json({ error: 'Could not reach Claude.' }, 502);
   }
