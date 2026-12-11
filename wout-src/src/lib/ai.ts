@@ -2,10 +2,8 @@ import type { ChatMessage } from '../../shared/ai-context.ts';
 import { ApiError, api } from './api.ts';
 
 /**
- * In-app AI, speaking the OpenAI-compatible chat format that OpenRouter uses.
- *
- * The browser never holds the OpenRouter key: requests go to an endpoint you host (the bundled
- * Supabase Edge Function `supabase/functions/ai`), which adds the key and forwards to OpenRouter.
+ * In-app AI. The browser sends chat messages to an endpoint you host (the bundled Supabase Edge
+ * Function `supabase/functions/ai`), which holds the Claude API key and calls Claude.
  * Configure in config.min.js:  ai: { endpoint: 'supabase' }  (or a full https URL of your own proxy).
  * With no endpoint configured the app falls back to "Copy for AI".
  */
