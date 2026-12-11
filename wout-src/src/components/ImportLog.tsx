@@ -96,7 +96,7 @@ export function ImportLog({ onClose, onOpenDraft }: { onClose: () => void; onOpe
       ...photos.map(p => ({ type: 'image' as const, source: { type: 'base64' as const, media_type: 'image/jpeg' as const, data: p.data } })),
       { type: 'text', text: `${importContext(state, catalog)}\n\n${photos.length ? `My notes are in the ${photos.length === 1 ? 'photo' : `${photos.length} photos`} above.` : ''}${text.trim() ? `\nMy notes:\n${text.trim()}` : ''}\n\nRead my notes and log the workouts.` },
     ];
-    void send([{ role: 'system', content: IMPORT_SYSTEM }, { role: 'user', content }], 1);
+    void send([{ role: 'system', content: IMPORT_SYSTEM }, { role: 'user', content: photos.length ? content : (content.at(-1) as { text: string }).text }], 1);
   };
   const answer = (skip: boolean) => {
     const msg = skip ? 'Use your best guesses for these and propose the workouts now; list each guess in notes.' : answersMessage(questions, answers, round);

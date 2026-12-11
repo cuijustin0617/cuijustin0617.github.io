@@ -83,7 +83,7 @@ Deno.serve(async req => {
 
   const body = await req.json().catch(() => null);
   const messages: unknown = body?.messages;
-  if (!Array.isArray(messages) || !messages.length || messages.length > 60 || !messages.every(valid)) return json({ error: 'Bad request.' }, 400);
+  if (!Array.isArray(messages) || !messages.length || messages.length > 60 || !messages.every(valid)) return json({ error: 'Unsupported message format.', version: 2 }, 400);
   if (messages.reduce((n, m) => n + textOf(m).length, 0) > 300_000) return json({ error: 'Too much context. Pick a shorter history window in coach settings.' }, 413);
   if (messages.reduce((n, m) => n + imagesOf(m), 0) > MAX_IMAGES) return json({ error: `Send at most ${MAX_IMAGES} photos.` }, 413);
   const task = body?.task === 'import' ? 'import' : 'chat';
@@ -91,7 +91,7 @@ Deno.serve(async req => {
   // The app sends OpenAI-style messages; Claude takes system text as a top-level field.
   const system = messages.filter(m => m.role === 'system').map(textOf).join('\n\n');
   const turns = messages.filter(m => m.role !== 'system').map(m => ({ role: m.role as 'user' | 'assistant', content: m.content }));
-  if (turns[0]?.role !== 'user') return json({ error: 'Bad request.' }, 400);
+  if (turns[0]?.role !== 'user') return json({ error: 'The conversation must start with a user message.', version: 2 }, 400);
   const model = typeof body?.model === 'string' && MODELS[body.model] ? body.model : DEFAULT_MODEL;
   const opts = MODELS[model];
   const search = task === 'chat' && body?.search === true;

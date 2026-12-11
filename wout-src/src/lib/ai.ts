@@ -59,7 +59,16 @@ export type AiMessage = { role: 'system' | 'user' | 'assistant'; content: string
 
 /** Read workout notes: the server asks Claude for JSON in the import schema. Returns the raw JSON text. */
 export async function askImport(messages: AiMessage[], signal?: AbortSignal, model: AiModelId = getAiModel()): Promise<{ text: string; model: string }> {
-  const data = await post({ task: 'import', messages, model }, signal);
+  let data;
+  try {
+    data = await post({ task: 'import', messages, model }, signal);
+  } catch (e) {
+    // The first version of the server function only took text and answered this exact message.
+    if (e instanceof ApiError && e.status === 400 && e.message === 'Bad request.') {
+      throw new ApiError('The AI function on Supabase is an older version that can\'t read photos or notes yet. Redeploy it (wout-src/README.md → AI assistant), then try again.', 426);
+    }
+    throw e;
+  }
   const text: unknown = data?.text;
   if (typeof text !== 'string' || !text.trim()) throw new ApiError('The AI returned an empty answer.', 502);
   return { text, model: typeof data?.model === 'string' ? data.model : model };

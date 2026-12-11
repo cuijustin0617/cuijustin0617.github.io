@@ -3,6 +3,13 @@ import http from 'node:http';
 import { readFileSync, existsSync } from 'node:fs';
 import { join, extname } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+
+// The real edge function's request validators, evaluated from its source so the mock rejects what Supabase would.
+const fnSrc = readFileSync(fileURLToPath(new URL('../../supabase/functions/ai/index.ts', import.meta.url)), 'utf8');
+const pick = re => (fnSrc.match(re) ?? [])[0] ?? (() => { throw new Error('validator not found: ' + re); })();
+const strip = code => code.replace(/\(b: any\): b is Block/, '(b)').replace(/\(m: unknown\): m is Msg/, '(m)').replace(/ as (Msg|unknown\[\])/g, '');
+const serverValid = new Function(`const MEDIA = ['image/jpeg','image/png','image/webp'];\n${strip(pick(/const MAX_IMAGES[^\n]*\n/))}${strip(pick(/const validBlock[\s\S]*?\)\)\);\n/))}${strip(pick(/const valid = [\s\S]*?every\(validBlock\)\)\);\n/))}return valid;`)();
 const [dist, port = '9000', confirm = 'auto'] = process.argv.slice(2);
 const users = new Map(), tokens = new Map(), rows = new Map();
 const aiLog = [];
@@ -47,6 +54,7 @@ http.createServer(async (req, res) => {
     if (req.method === 'OPTIONS') return send(res, 204, '');
     if (!uid) return send(res, 401, { error: 'Sign in to use AI.' });
     const msgs = json?.messages ?? [];
+    if (!Array.isArray(msgs) || !msgs.length || msgs.length > 60 || !msgs.every(serverValid)) return send(res, 400, { error: 'Unsupported message format.' });
     if (json?.task === 'import') {
       const users = msgs.filter(m => m.role === 'user');
       const first = users[0]?.content;
