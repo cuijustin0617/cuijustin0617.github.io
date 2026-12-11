@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import type { strengthLeaderboard } from '../../shared/strength.ts';
 import { levels } from '../../shared/workout.ts';
-import { isAddedWeight } from '../../shared/strength.ts';
+import { isAddedWeight, isAssisted } from '../../shared/strength.ts';
 import { equipmentKind } from '../../shared/equipment.ts';
 import { bwFromDisplay, bwStep, bwToDisplay, fmtBw, getBwUnit, useBwUnit } from '../lib/units.ts';
-import { lb, shortDate, signedLb } from '../lib/format.ts';
+import { addedMaxText, lb, shortDate, signedLb } from '../lib/format.ts';
 
 export type Ranked = ReturnType<typeof strengthLeaderboard>['ranked'][number];
 
@@ -23,7 +23,7 @@ export function LiftRow({ r, sexLabel }: { r: Ranked; sexLabel: string }) {
   const labels = tier ? exercise.benchmarkTier!.labels : levels;
   const ticks = tier ? [0, 25, 50, 75, 100] : PCT_TICKS;
   const levelIndex = labels.indexOf(p.level);
-  const maxText = added ? `${signedLb(r.estimatedMax)} lb added` : `${lb(r.estimatedMax, 0)} lb${perHand ? ' per hand' : ''}`;
+  const maxText = added ? addedMaxText(r.estimatedMax) : `${lb(r.estimatedMax, 0)} lb${perHand ? ' per hand' : ''}`;
   const pctText = tier ? null : p.label === '<5%' ? '<5' : p.label === '>95%' ? '>95' : String(Math.round(p.value));
   return (
     <div className="lift">
@@ -72,7 +72,7 @@ export function LiftDetails({ r, sexLabel }: { r: Ranked; sexLabel: string }) {
             <div>
               {tier ? 'Tier' : '1RM'} anchors in lb{perHand ? ' per hand' : ''}{added ? ' of added load' : ''} for {sexLabel.toLowerCase()} at {fmtBw(r.referenceBodyweight, 0)} bodyweight.
               {r.clamped && ' Your bodyweight is outside the published table, so the nearest row is used.'}
-              {added && r.trainingBodyweight !== null && ` Estimated from ${lb(r.set.weight)} lb added + ${fmtBw(r.trainingBodyweight, 0)} bodyweight on ${shortDate(r.at)}.`}
+              {added && r.trainingBodyweight !== null && (isAssisted(exercise) ? ` Estimated from ${fmtBw(r.trainingBodyweight, 0)} bodyweight − ${lb(r.set.weight)} lb assistance × ${r.set.reps} on ${shortDate(r.at)}. Negative anchors mean that much assistance.` : ` Estimated from ${lb(r.set.weight)} lb added + ${fmtBw(r.trainingBodyweight, 0)} bodyweight on ${shortDate(r.at)}.`)}
               {!added && ` Best set logged ${shortDate(r.at)}.`}
             </div>
             {exercise.benchmarkProxy?.note && <div>{exercise.benchmarkProxy.note}</div>}

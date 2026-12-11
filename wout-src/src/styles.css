@@ -690,3 +690,27 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { -webkit-app
 .sources a { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 4px 10px; border-radius: 12px; background: var(--surface-2); color: var(--ink); font-size: 12px; font-weight: 700; text-decoration: none; }
 .sources a .ellipsis { max-width: 160px; }
 .sources .src-host { font-weight: 600; color: var(--ink-2); }
+/* Date picker: a label over a transparent native date input */
+.date-pick { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 5px; overflow: hidden; cursor: pointer; }
+.date-pick input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 16px; cursor: pointer; -webkit-appearance: none; appearance: none; border: 0; padding: 0; }
+.date-chip { height: 28px; padding: 0 10px; border-radius: 14px; background: var(--secondary-c); color: var(--on-secondary-c); font-size: 13px; font-weight: 800; }
+.date-pick:focus-within { outline: 2px solid var(--primary); outline-offset: 2px; }
+/* Import from notes */
+.import-photos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.import-photo { position: relative; aspect-ratio: 3 / 4; border-radius: 14px; overflow: hidden; background: var(--surface-2); }
+.import-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.import-photo .icon-btn { position: absolute; top: 4px; right: 4px; width: 26px; height: 26px; background: rgba(0, 0, 0, 0.55); color: #fff; }
+.import-add { aspect-ratio: 3 / 4; border-radius: 14px; border: 2px dashed var(--outline-2); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: var(--ink-2); font-size: 12px; font-weight: 700; }
+.import-text { min-height: 96px; resize: vertical; font-family: inherit; line-height: 1.4; padding: 10px 12px; }
+.import-q { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 18px; background: var(--surface); }
+.import-q-t { font-weight: 700; font-size: 14.5px; line-height: 1.35; }
+.chips.wrap { flex-wrap: wrap; overflow: visible; }
+.import-draft { display: flex; flex-direction: column; gap: 8px; }
+.import-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.import-list li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; font-size: 13.5px; }
+.import-list li b { font-weight: 700; }
+.import-list li span { color: var(--ink-2); font-weight: 600; font-variant-numeric: tabular-nums; }
+.import-list li i { width: 100%; font-size: 11.5px; color: var(--ink-3, var(--ink-2)); }
+.import-list li.unmatched b { color: var(--tertiary, #b3261e); }
+.import-notes { padding: 10px 12px; border-radius: 16px; background: var(--surface-2); font-size: 12.5px; }
+.import-notes ul { margin: 4px 0 0; padding-left: 18px; }

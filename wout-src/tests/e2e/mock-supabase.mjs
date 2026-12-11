@@ -47,6 +47,28 @@ http.createServer(async (req, res) => {
     if (req.method === 'OPTIONS') return send(res, 204, '');
     if (!uid) return send(res, 401, { error: 'Sign in to use AI.' });
     const msgs = json?.messages ?? [];
+    if (json?.task === 'import') {
+      const users = msgs.filter(m => m.role === 'user');
+      const first = users[0]?.content;
+      const images = Array.isArray(first) ? first.filter(b => b.type === 'image').length : 0;
+      const ctx = Array.isArray(first) ? first.filter(b => b.type === 'text').map(b => b.text).join('') : String(first ?? '');
+      aiLog.push({ task: 'import', model: json?.model, users: users.length, images, imageBytes: Array.isArray(first) ? first.filter(b => b.type === 'image').map(b => b.source.data.length) : [], system: msgs[0]?.content ?? '', context: ctx, last: users.at(-1)?.content });
+      if (/fail/i.test(ctx)) return send(res, 502, { error: 'Claude API error 529' });
+      const reply = users.length === 1
+        ? { status: 'questions', workouts: [], notes: [], questions: [
+            { id: 'band', question: 'How much does your pull-up band assist?', options: ['About 25 lb', 'About 40 lb', 'About 60 lb'] },
+            { id: 'bench', question: '"bench press 15s": 15 lb dumbbells?', options: ['Dumbbells', 'Barbell'] }] }
+        : { status: 'proposal', questions: [], notes: ['Assumed 15s are 15 lb dumbbells per hand.', 'Band assistance 40 lb as you said.'], workouts: [
+            { label: 'Arms push', date: '', note: 'Shoulder press: can go up soon', exercises: [
+              { exerciseId: 'dumbbell-bench-press', written: 'bench press 15s x6x3', sets: [{ weight: 15, reps: 6 }, { weight: 15, reps: 6 }, { weight: 15, reps: 6 }, { weight: 12.5, reps: 6 }] },
+              { exerciseId: 'dumbbell-shoulder-press', written: 'shoulder 15x10x3', sets: [{ weight: 15, reps: 10 }, { weight: 15, reps: 10 }, { weight: 15, reps: 10 }] },
+              { exerciseId: 'single-arm-guy', written: 'single arm guy 5', sets: [{ weight: 5, reps: 10 }] },
+              { exerciseId: 'dumbbell-bench-press', written: '', sets: [{ weight: 15, reps: 0 }, { weight: -1e9, reps: 5 }] }] },
+            { label: 'Arms pull', date: '2099-01-01', note: '', exercises: [
+              { exerciseId: 'assisted-pull-ups', written: 'pull ups 1 band 5x, 3', sets: [{ weight: -40, reps: 5 }, { weight: 40, reps: 5 }, { weight: 40, reps: 5.4 }] },
+              { exerciseId: 'romanian-deadlift', written: 'rdl 10kg each side', sets: [{ weight: 89, reps: 6 }, { weight: 89, reps: 6 }, { weight: 89, reps: 6 }] }] }] };
+      return send(res, 200, { text: JSON.stringify(reply), model: json?.model ?? 'claude-opus-5-5' });
+    }
     aiLog.push({ model: json?.model, search: json?.search === true, count: msgs.length, system: msgs[0]?.content ?? '', first: msgs[1]?.content ?? '' });
     const q = msgs.at(-1)?.content ?? '';
     if (/fail/i.test(q)) return send(res, 502, { error: 'Claude API error 529' });

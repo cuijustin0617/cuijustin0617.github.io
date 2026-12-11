@@ -31,7 +31,7 @@ export function repMaxFromOneRepMax(max: number, reps: number, bodyweight = 0): 
     return (max + bodyweight) / factor - bodyweight;
 }
 export function bodyweightStandards(exercise: Exercise, sex: string, weight: number) {
-    if (exercise.type === 'Bodyweight/Reps' && exercise.benchmarkLoad !== 'added-weight') return null;
+    if (exercise.type === 'Bodyweight/Reps' && exercise.benchmarkLoad !== 'added-weight' && exercise.benchmarkLoad !== 'assistance') return null;
     const rows = exercise.byBodyweight?.[sex]?.filter(r => r.length === 6).slice().sort((a,b) => a[0]-b[0]);
     if (!rows?.length) return null;
     const low = rows.filter(r => r[0] <= weight).at(-1) ?? rows[0];
@@ -56,7 +56,11 @@ export function tierRating(max:number, standards:number[], labels:string[]) {
     const fraction=(max-standards[index])/(standards[index+1]-standards[index]);
     return {value:((index+fraction)/(standards.length-1))*100,label:'Provisional',level:labels[index]};
 }
-export const isAddedWeight = (exercise: Exercise) => exercise.benchmarkLoad === 'added-weight' || ['pull-ups','dips','chin-ups'].includes(exercise.id);
+/** Assisted lifts log the help (lb); the lifted load relative to bodyweight is minus that. */
+export const isAssisted = (exercise: Pick<Exercise, 'benchmarkLoad'>) => exercise.benchmarkLoad === 'assistance';
+/** Load relative to the lifter: added weight, or minus the assistance. */
+export const effectiveLoad = (exercise: Pick<Exercise, 'benchmarkLoad'>, weight: number) => (isAssisted(exercise) ? -weight : weight);
+export const isAddedWeight = (exercise: Exercise) => exercise.benchmarkLoad === 'added-weight' || exercise.benchmarkLoad === 'assistance' || ['pull-ups','dips','chin-ups'].includes(exercise.id);
 export function strengthLeaderboard(state: WorkoutState, catalog: Exercise[], now = Date.now()) {
     const referenceBodyweight = latestBodyweight(state);
     type Ranked = {exercise: Exercise; estimatedMax: number; percentile: ReturnType<typeof percentile>; rankingKind:'percentile'|'tier'|'proxy'; set: SetRow; at: number; trainingBodyweight: number | null; referenceBodyweight: number; clamped: boolean; standards: number[]};
@@ -72,7 +76,7 @@ export function strengthLeaderboard(state: WorkoutState, catalog: Exercise[], no
             const at = set.completedAt ?? session.finishedAt ?? session.startedAt;
             if (at > now) continue;
             const trainingBodyweight = isAddedWeight(exercise) ? bodyweightAt(state,at) : null;
-            const totalMax = oneRepMax(set.weight + (trainingBodyweight ?? 0),set.reps);
+            const totalMax = trainingBodyweight !== null && effectiveLoad(exercise,set.weight) + trainingBodyweight <= 0 ? null : oneRepMax(effectiveLoad(exercise,set.weight) + (trainingBodyweight ?? 0),set.reps);
             if (totalMax === null) continue;
             const estimatedMax = totalMax - (trainingBodyweight ?? 0);
             if (!isAddedWeight(exercise) && estimatedMax <= 0) continue;

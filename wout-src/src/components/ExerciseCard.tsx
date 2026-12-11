@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { LoggedExercise, SetRow } from '../../shared/workout.ts';
 import { changeWeight, enterSetNumbers, uid } from '../../shared/workout.ts';
-import { isAddedWeight, oneRepMax } from '../../shared/strength.ts';
+import { effectiveLoad, isAddedWeight, isAssisted, oneRepMax } from '../../shared/strength.ts';
 import { equipmentKind } from '../../shared/equipment.ts';
 import { useCatalog } from '../lib/hooks.ts';
 import { useWout } from '../lib/store.tsx';
-import { lb } from '../lib/format.ts';
+import { addedMaxText, lb } from '../lib/format.ts';
 import { Icon } from './Icon.tsx';
 
 /** Text input for numbers that keeps a draft while typing and commits on blur / Enter. */
@@ -68,12 +68,14 @@ export function ExerciseCard({ logged, mode, previous, bodyweight, onSets, onRem
   const [armed, setArmed] = useState<string | null>(null);
   const [showNote, setShowNote] = useState(false);
   const added = exercise ? isAddedWeight(exercise) : false;
+  const assisted = exercise ? isAssisted(exercise) : false;
   const perHand = exercise ? equipmentKind(exercise) === 'dumbbell' : false;
 
   const best = logged.sets.filter(s => s.done && s.reps > 0).reduce<number | null>((m, s) => {
     const bw = added ? bodyweight : 0;
     if (bw === null) return m;
-    const total = oneRepMax(s.weight + bw, s.reps);
+    const load = (exercise ? effectiveLoad(exercise, s.weight) : s.weight) + bw;
+    const total = added && load <= 0 ? null : oneRepMax(load, s.reps);
     const v = total === null ? null : total - bw;
     return v !== null && (m === null || v > m) ? v : m;
   }, null);
@@ -96,8 +98,8 @@ export function ExerciseCard({ logged, mode, previous, bodyweight, onSets, onRem
     onSets([...logged.sets, mode === 'history' ? enterSetNumbers(row, {}) : row]);
   };
 
-  const subParts = [exercise?.category ?? 'Unknown exercise', perHand ? 'lb per hand' : added ? 'added load' : null,
-    best !== null ? `Est. 1RM ${added ? '+' : ''}${lb(best, 0)} lb` : null].filter(Boolean);
+  const subParts = [exercise?.category ?? 'Unknown exercise', perHand ? 'lb per hand' : assisted ? 'lb of assistance' : added ? 'added load' : null,
+    best !== null ? `Est. 1RM ${added ? addedMaxText(best) : `${lb(best, 0)} lb`}` : null].filter(Boolean);
 
   return (
     <section className="ex-card" aria-label={exercise?.name}>
@@ -105,6 +107,7 @@ export function ExerciseCard({ logged, mode, previous, bodyweight, onSets, onRem
         <div className="grow">
           <h3 className="ex-name">{exercise?.name ?? logged.exerciseId}</h3>
           <div className="ex-sub">{subParts.join(' · ')}</div>
+          {assisted && mode === 'active' && <div className="tiny muted" style={{ marginTop: 2 }}>Enter how much help you get in lb: the machine's counterweight, or your band's rating. Less assistance = stronger.</div>}
         </div>
         <Menu label={`${exercise?.name ?? 'Exercise'} options`} items={[
           { label: 'Move up', onClick: () => onMove(-1), disabled: !canMoveUp },
@@ -114,7 +117,7 @@ export function ExerciseCard({ logged, mode, previous, bodyweight, onSets, onRem
         ]} />
       </div>
       {showNote && exercise?.loadNote && <div className="note">{exercise.loadNote}</div>}
-      <div className="set-head" aria-hidden="true"><div>Set</div><div>Previous</div><div>{added ? '+lb' : 'lb'}</div><div>Reps</div><div /></div>
+      <div className="set-head" aria-hidden="true"><div>Set</div><div>Previous</div><div>{assisted ? 'Assist' : added ? '+lb' : 'lb'}</div><div>Reps</div><div /></div>
       {logged.sets.map((s, i) => {
         const p = previous[i] ?? previous.at(-1);
         const isArmed = armed === s.id;
@@ -127,7 +130,7 @@ export function ExerciseCard({ logged, mode, previous, bodyweight, onSets, onRem
             </button>
             <div className="stepper">
               <button onClick={() => patch(s.id, { weight: changeWeight(s.weight, -1) })} aria-label={`Decrease set ${i + 1} weight`}><Icon name="minus" size={16} stroke={2.6} /></button>
-              <NumberInput value={s.weight} onCommit={n => patch(s.id, { weight: n })} label={`Set ${i + 1} weight in pounds`} />
+              <NumberInput value={s.weight} onCommit={n => patch(s.id, { weight: n })} label={assisted ? `Set ${i + 1} assistance in pounds` : `Set ${i + 1} weight in pounds`} />
               <button onClick={() => patch(s.id, { weight: changeWeight(s.weight, 1) })} aria-label={`Increase set ${i + 1} weight`}><Icon name="plus" size={16} stroke={2.6} /></button>
             </div>
             <NumberInput className="reps-input" value={s.reps} integer max={999} onCommit={n => patch(s.id, { reps: n })} label={`Set ${i + 1} reps`} />

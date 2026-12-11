@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { dateInputValue, editSession, sessionStats, setSessionDate, getPreviousSets, type Session } from '../../shared/workout.ts';
+import { dateInputValue, editSession, notInFuture, sessionStats, setSessionDate, getPreviousSets, type Session } from '../../shared/workout.ts';
 import { addAccessibleExercise } from '../../shared/recommendations.ts';
 import { latestBodyweight } from '../../shared/strength.ts';
 import { useWout } from '../lib/store.tsx';
@@ -17,22 +17,6 @@ import { RecordBadges } from '../components/RecordBadges.tsx';
 import { NoteField } from '../components/NoteField.tsx';
 
 /** Latest timestamp in a session (start, finish or any set). */
-function latestTime(s: Session) {
-  return Math.max(s.startedAt, s.finishedAt ?? 0, ...s.exercises.flatMap(e => e.sets.map(x => x.completedAt ?? 0)));
-}
-
-/**
- * Moving a workout to a date keeps its time of day, so moving an evening workout to "today"
- * can land it in the future, where workload and suggestions ignore it. Shift it back to now.
- */
-function notInFuture(s: Session): Session {
-  const shift = Math.min(0, Date.now() - latestTime(s));
-  if (!shift) return s;
-  const at = (t: number) => t + shift;
-  return { ...s, startedAt: at(s.startedAt), ...(s.finishedAt === undefined ? {} : { finishedAt: at(s.finishedAt) }),
-    exercises: s.exercises.map(e => ({ ...e, sets: e.sets.map(x => (x.completedAt === undefined ? x : { ...x, completedAt: at(x.completedAt) })) })) };
-}
-
 /** This month's workouts and records, plus the current run of weeks with 2+ workouts. */
 function MonthTiles({ sessions, records }: { sessions: Session[]; records: Map<string, number> }) {
   const now = new Date();
@@ -94,7 +78,7 @@ export function HistoryScreen() {
                       <div className="s ellipsis">
                         {dayLabel(s.finishedAt ?? s.startedAt)} · {stats.sets} sets · {s.exercises.length} exercises · {whole(stats.volume)} lb
                       </div>
-                      {latestTime(s) > Date.now() && <div className="tiny" style={{ color: 'var(--tertiary)', fontWeight: 700 }}>Dated later than now · not counted until then. Edit to fix the date.</div>}
+                      {Math.max(s.startedAt, s.finishedAt ?? 0, ...s.exercises.flatMap(e => e.sets.map(x => x.completedAt ?? 0))) > Date.now() && <div className="tiny" style={{ color: 'var(--tertiary)', fontWeight: 700 }}>Dated later than now · not counted until then. Edit to fix the date.</div>}
                     </div>
                     {summaries.get(s.id) && <RecordBadges c={summaries.get(s.id)!.categories} />}
                     <Icon name={isOpen ? 'chevronDown' : 'chevronRight'} size={18} />

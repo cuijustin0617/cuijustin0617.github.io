@@ -37,19 +37,36 @@ export function useAiModel() {
 
 export type AiAnswer = { text: string; model: string; sources: { url: string; title: string }[]; searches: number };
 
-export async function askAI(messages: ChatMessage[], signal?: AbortSignal, model: AiModelId = getAiModel(), search = false): Promise<AiAnswer> {
+async function post(body: unknown, signal?: AbortSignal) {
   const url = endpointUrl();
   if (!url) throw new ApiError('AI is not connected yet.', 503);
   const headers: Record<string, string> = { 'content-type': 'application/json', ...(await api.authHeaders()) };
   let res: Response;
   try {
-    res = await fetch(url, { method: 'POST', headers, body: JSON.stringify({ messages, model, search }), signal });
+    res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body), signal });
   } catch (e) {
     if ((e as Error).name === 'AbortError') throw e;
     throw new ApiError('Could not reach the AI service. Check your connection.', 0);
   }
   const data = await res.json().catch(() => null);
-  if (!res.ok) throw new ApiError(data?.error ?? `AI request failed (${res.status}).`, res.status);
+  if (!res.ok) throw new ApiError(data?.error ?? (res.status === 413 ? 'Those photos are too large. Try fewer or smaller photos.' : `AI request failed (${res.status}).`), res.status);
+  return data;
+}
+
+/** Message content for the import task: text plus photos (base64 JPEG/PNG/WebP). */
+export type AiBlock = { type: 'text'; text: string } | { type: 'image'; source: { type: 'base64'; media_type: 'image/jpeg' | 'image/png' | 'image/webp'; data: string } };
+export type AiMessage = { role: 'system' | 'user' | 'assistant'; content: string | AiBlock[] };
+
+/** Read workout notes: the server asks Claude for JSON in the import schema. Returns the raw JSON text. */
+export async function askImport(messages: AiMessage[], signal?: AbortSignal, model: AiModelId = getAiModel()): Promise<{ text: string; model: string }> {
+  const data = await post({ task: 'import', messages, model }, signal);
+  const text: unknown = data?.text;
+  if (typeof text !== 'string' || !text.trim()) throw new ApiError('The AI returned an empty answer.', 502);
+  return { text, model: typeof data?.model === 'string' ? data.model : model };
+}
+
+export async function askAI(messages: ChatMessage[], signal?: AbortSignal, model: AiModelId = getAiModel(), search = false): Promise<AiAnswer> {
+  const data = await post({ messages, model, search }, signal);
   // Our function returns { text, model }; a raw OpenAI-compatible response is accepted too.
   const text: unknown = data?.text ?? data?.choices?.[0]?.message?.content;
   if (typeof text !== 'string' || !text.trim()) throw new ApiError('The AI returned an empty answer.', 502);

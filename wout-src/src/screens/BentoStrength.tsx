@@ -3,7 +3,7 @@ import type { strengthLeaderboard } from '../../shared/strength.ts';
 import { isAddedWeight } from '../../shared/strength.ts';
 import { equipmentKind } from '../../shared/equipment.ts';
 import { useWout } from '../lib/store.tsx';
-import { lb, signedLb } from '../lib/format.ts';
+import { addedMaxText, lb, signedLb } from '../lib/format.ts';
 import { FEATURED_MAX, pickFeatured, useFeaturedLifts } from '../lib/featured.ts';
 import { LiftDetails, type Ranked } from '../components/LiftRow.tsx';
 import { Sheet } from '../components/Sheet.tsx';
@@ -17,7 +17,7 @@ const isPct = (r: Ranked) => r.rankingKind !== 'tier';
 const TIER_SHORT: Record<string, string> = { Beginner: 'Beg.', Novice: 'Nov.', Intermediate: 'Int.', Advanced: 'Adv.', Elite: 'Elite', 'World Class': 'WC' };
 const tierShort = (level: string) => TIER_SHORT[level] ?? level.slice(0, 4);
 function maxText(r: Ranked) {
-  if (isAddedWeight(r.exercise)) return `${signedLb(r.estimatedMax)} lb added`;
+  if (isAddedWeight(r.exercise)) return addedMaxText(r.estimatedMax);
   return `${lb(r.estimatedMax, 0)} lb${equipmentKind(r.exercise) === 'dumbbell' ? ' per hand' : ''}`;
 }
 const levelText = (r: Ranked) => (r.rankingKind === 'proxy' ? 'estimate from bench proxy' : r.rankingKind === 'tier' ? `${r.percentile.level} · provisional` : r.percentile.level);

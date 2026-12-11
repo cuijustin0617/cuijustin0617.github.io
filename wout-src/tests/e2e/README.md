@@ -11,6 +11,8 @@ node tests/e2e/features.e2e.cjs http://localhost:9000 path/to/wout-workouts.json
 # AI coach: start a second mock with the stand-in AI endpoint
 MOCK_AI=1 node tests/e2e/mock-supabase.mjs dist-pages 9001 &
 node tests/e2e/coach.e2e.cjs http://localhost:9001 path/to/wout-workouts.json /tmp/shots [bento] [dark]
+# Past workout, assisted pull-ups, import from notes (needs any photo of notes; stays local)
+node tests/e2e/import.e2e.cjs http://localhost:9001 path/to/wout-workouts.json /tmp/shots path/to/notes.jpg [bento]
 ```
 
 Both take an exported `wout-workouts.json` (yours stays local; never commit it). Requires Playwright.

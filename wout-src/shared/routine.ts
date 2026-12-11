@@ -1,5 +1,5 @@
 import type { Exercise, Session, WorkoutState } from './workout.ts';
-import { uid } from './workout.ts';
+import { ASSISTED_IDS, uid } from './workout.ts';
 import { BIG_GROUPS, bigGroupOf, rankBigGroups, type BigGroupId } from './big-groups.ts';
 import { setTime } from './training-progress.ts';
 
@@ -68,7 +68,7 @@ export function suggestRoutine(state: WorkoutState, catalog: Exercise[], now = D
   const usual = {
     exercises: Math.max(1, Math.round(median(sample.map(p => p.exercises.length)))),
     sets: Math.max(1, Math.round(median(sample.map(p => p.exercises.reduce((n, e) => n + e.sets.length, 0))))),
-    volume: Math.round(median(sample.map(p => p.exercises.reduce((n, e) => n + e.sets.reduce((v, s) => v + s.weight * s.reps, 0), 0)))),
+    volume: Math.round(median(sample.map(p => p.exercises.reduce((n, e) => n + (ASSISTED_IDS.has(e.id) ? 0 : e.sets.reduce((v, s) => v + s.weight * s.reps, 0)), 0)))),
     sessions: sample.length,
   };
   const usualGroups = Math.max(1, Math.round(median(sample.map(p => new Set(p.exercises.map(e => byId.get(e.id)).filter(Boolean).map(e => bigGroupOf(e!)).filter(Boolean)).size))));
@@ -165,7 +165,7 @@ function finish(chosen: { use: Use; reason: string }[], focus: Routine['focus'],
     const sets = Array.from({ length: counts[i] }, (_, k) => ({ ...(last[k] ?? last.at(-1)!) }));
     return { exercise: c.use.exercise, group: c.use.group, reason: c.reason, sets, lastDone: c.use.last };
   });
-  const volume = items.reduce((n, it) => n + it.sets.reduce((v, s) => v + s.weight * s.reps, 0), 0);
+  const volume = items.reduce((n, it) => n + (ASSISTED_IDS.has(it.exercise.id) ? 0 : it.sets.reduce((v, s) => v + s.weight * s.reps, 0)), 0);
   return { items, totals: { exercises: items.length, sets: total, volume }, usual, focus, missing, windowDays };
 }
 

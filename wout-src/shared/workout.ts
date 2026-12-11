@@ -9,7 +9,8 @@ export type Exercise = {
     category: string;
     bodypart: string;
     type?: string;
-    benchmarkLoad?: 'added-weight';
+    /** 'added-weight': load on top of bodyweight. 'assistance': weight is help from a machine or band (lb). */
+    benchmarkLoad?: 'added-weight' | 'assistance';
     benchmarkProxy?: { name: string; source: string; scale?: number; note?: string };
     loadNote?: string;
     benchmarkTier?: { labels: string[]; sourceName: string; retrieved: string; note: string };
@@ -61,6 +62,20 @@ export function dateInputValue(at: number) { const [year, month, day] = localDat
 function moveToLocalDate(at: number, date: string) { const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date); if (!match) throw new Error('Choose a valid workout date.'); const next = new Date(at); next.setFullYear(Number(match[1]), Number(match[2]) - 1, Number(match[3])); if (dateInputValue(next.getTime()) !== date) throw new Error('Choose a valid workout date.'); return next.getTime(); }
 export function setSessionDate(session: Session, date: string): Session { const startedAt = moveToLocalDate(session.startedAt, date); const finishedAt = session.finishedAt === undefined ? undefined : moveToLocalDate(session.finishedAt, date); return { ...session, startedAt, ...(finishedAt === undefined ? {} : { finishedAt }), exercises: session.exercises.map(exercise => ({ ...exercise, sets: exercise.sets.map(set => ({ ...set, ...(set.completedAt === undefined ? {} : { completedAt: moveToLocalDate(set.completedAt, date) }) })) })) }; }
 export function sessionEventTime(session: Session, now = Date.now()) { return moveToLocalDate(now, dateInputValue(session.finishedAt ?? session.startedAt)); }
+function latestSessionTime(s: Session) { return Math.max(s.startedAt, s.finishedAt ?? 0, ...s.exercises.flatMap(e => e.sets.map(x => x.completedAt ?? 0))); }
+/**
+ * Moving a workout to a date keeps its time of day, so moving an evening workout to "today" can land it
+ * in the future, where workload and suggestions ignore it. Shift it back so its latest time is now.
+ */
+export function notInFuture(s: Session, now = Date.now()): Session {
+  const shift = Math.min(0, now - latestSessionTime(s));
+  if (!shift) return s;
+  const at = (t: number) => t + shift;
+  return { ...s, startedAt: at(s.startedAt), ...(s.finishedAt === undefined ? {} : { finishedAt: at(s.finishedAt) }),
+    exercises: s.exercises.map(e => ({ ...e, sets: e.sets.map(x => (x.completedAt === undefined ? x : { ...x, completedAt: at(x.completedAt) })) })) };
+}
+/** Assisted variants: the logged weight is assistance, so it is not lifted volume. */
+export const ASSISTED_IDS = new Set(['assisted-pull-ups', 'assisted-dips']);
 export function emptyState(): WorkoutState { return { active: null, history: [], favorites: ['bench-press', 'squat', 'lat-pulldown', 'dumbbell-shoulder-press', 'romanian-deadlift', 'dumbbell-lateral-raise'], profile: { sex: 'male', bodyweight: null } }; }
 export function beginSession(state: WorkoutState): WorkoutState { if (state.active)
     return state; return { ...state, active: { id: uid(), name: 'Freestyle workout', startedAt: Date.now(), exercises: [] } }; }
@@ -75,7 +90,7 @@ export function changeWeight(weight: number, direction: number) { return Math.ma
 export function finishSession(state: WorkoutState, now = Date.now()): WorkoutState { if (!state.active)
     throw new Error('No active workout'); if (!validateState(state))
     throw new Error('Completed sets need at least one rep.'); const exercises = state.active.exercises.map(e => ({ ...e, sets: e.sets.filter(s => s.done) })).filter(e => e.sets.length); if (!exercises.length)
-    throw new Error('Complete at least one set to finish.'); const finishedAt = sessionEventTime(state.active, now); return { ...state, active: null, history: [{ ...state.active, finishedAt, exercises }, ...state.history].sort((a, b) => (b.finishedAt ?? b.startedAt) - (a.finishedAt ?? a.startedAt)) }; }
+    throw new Error('Complete at least one set to finish.'); const finishedAt = sessionEventTime(state.active, now); const date = dateInputValue(state.active.startedAt); /* A backdated workout: sets ticked today belong to the workout's date. */ const done = notInFuture(setSessionDate({ ...state.active, finishedAt, exercises }, date), now); return { ...state, active: null, history: [done, ...state.history].sort((a, b) => (b.finishedAt ?? b.startedAt) - (a.finishedAt ?? a.startedAt)) }; }
 export function automaticFavoriteIds(state:WorkoutState,now=Date.now()):Set<string>{
  const ids=new Set<string>();
  for(const session of [...state.history,...(state.active?[state.active]:[])])for(const logged of session.exercises){
@@ -103,7 +118,7 @@ const finite = (n: unknown, max: number) => typeof n === 'number' && Number.isFi
 const short = (s: unknown, max = 200) => typeof s === 'string' && s.length > 0 && s.length <= max;
 function validSession(x: any): boolean { return x && short(x.id) && short(x.name) && finite(x.startedAt, 1e14) && (x.note === undefined || (typeof x.note === 'string' && x.note.length <= 2000)) && (x.finishedAt === undefined || finite(x.finishedAt, 1e14)) && Array.isArray(x.exercises) && x.exercises.length <= 100 && x.exercises.every((e: any) => e && short(e.id) && short(e.exerciseId) && Array.isArray(e.sets) && e.sets.length <= 100 && e.sets.every((s: any) => s && short(s.id) && finite(s.weight, 3000) && finite(s.reps, 999) && Number.isInteger(s.reps) && typeof s.done === 'boolean' && (s.completedAt === undefined || finite(s.completedAt, 1e14)) && (!s.done || s.reps >= 1))); }
 export function validateState(x: any): x is WorkoutState { return !!(x && typeof x === 'object' && validProgressSettings(x) && validCustomExercises(x.customExercises) && (x.accessibleExercises === undefined || Array.isArray(x.accessibleExercises) && x.accessibleExercises.length <= 1000 && x.accessibleExercises.every((id:unknown) => short(id)) && new Set(x.accessibleExercises).size === x.accessibleExercises.length) && (x.active === null || validSession(x.active)) && Array.isArray(x.history) && x.history.length <= 5000 && x.history.every(validSession) && (x.bodyweights === undefined || Array.isArray(x.bodyweights) && x.bodyweights.length <= 20000 && x.bodyweights.every((e: any) => e && short(e.id) && finite(e.weight,1500) && e.weight > 0 && finite(e.recordedAt,1e14))) && Array.isArray(x.favorites) && x.favorites.length <= 500 && x.favorites.every((s: unknown) => short(s)) && x.profile && ['male', 'female'].includes(x.profile.sex) && (x.profile.bodyweight === null || finite(x.profile.bodyweight, 1500))); }
-export function sessionStats(session: Session | null) { const sets = session?.exercises.flatMap(e => e.sets).filter(s => s.done) ?? []; return { sets: sets.length, volume: sets.reduce((n, s) => n + s.weight * s.reps, 0), exercises: session?.exercises.length ?? 0, total: session?.exercises.reduce((n, e) => n + e.sets.length, 0) ?? 0 }; }
+export function sessionStats(session: Session | null) { const sets = session?.exercises.flatMap(e => e.sets).filter(s => s.done) ?? []; return { sets: sets.length, volume: (session?.exercises ?? []).filter(e => !ASSISTED_IDS.has(e.exerciseId)).flatMap(e => e.sets).filter(s => s.done).reduce((n, s) => n + s.weight * s.reps, 0), exercises: session?.exercises.length ?? 0, total: session?.exercises.reduce((n, e) => n + e.sets.length, 0) ?? 0 }; }
 export const estimatedMax = oneRepMax;
 export const levels = ['Beginner', 'Novice', 'Intermediate', 'Advanced', 'Elite'];
 export function benchmarkFor(exercise: Exercise, sex: string, bodyweight: number | null) { if (bodyweight) {

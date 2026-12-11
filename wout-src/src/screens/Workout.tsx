@@ -1,5 +1,9 @@
-import { useMemo, useRef, useState } from 'react';
-import { addExercise, beginSession, finishSession, getPreviousSets, sessionStats, uid, type Session, type WorkoutState } from '../../shared/workout.ts';
+import { useCallback, useMemo, useRef, useState } from 'react';
+import { ImportLog } from '../components/ImportLog.tsx';
+import { draftToSession, draftSetsText, type Draft } from '../../shared/log-import.ts';
+import { setQueue, useImportQueue } from '../lib/import-queue.ts';
+import { addExercise, beginSession, finishSession, getPreviousSets, notInFuture, sessionStats, setSessionDate, uid, type Session, type WorkoutState } from '../../shared/workout.ts';
+import { DatePick } from '../components/DatePick.tsx';
 import { addAccessibleExercise, suggestExercises } from '../../shared/recommendations.ts';
 import { rankBigGroups, type BigGroupStatus } from '../../shared/big-groups.ts';
 import { BigGroupsCard } from '../components/BigGroups.tsx';
@@ -67,7 +71,12 @@ export function WorkoutScreen({ onAddExercise, onFinished }: { onAddExercise: ()
       <div className="topbar" style={{ alignItems: 'flex-start' }}>
         <div className="grow">
           <ActiveTitle session={active} onRename={name => editActive(s => (s.name === name ? s : { ...s, name }))} />
-          <div className="subtitle">{dayLabel(active.startedAt)} · {active.exercises.length} exercise{active.exercises.length === 1 ? '' : 's'}</div>
+          <div className="subtitle row" style={{ gap: 8, marginTop: 4 }}>
+            <DatePick value={active.startedAt} label="Workout date" onChange={date => editActive(s => notInFuture(setSessionDate(s, date)))}>
+              <Icon name="calendar" size={15} />{dayLabel(active.startedAt)}<Icon name="chevronDown" size={14} />
+            </DatePick>
+            <span>{active.exercises.length} exercise{active.exercises.length === 1 ? '' : 's'}</span>
+          </div>
         </div>
         <button className="btn dark" onClick={finish}>Finish</button>
         <Menu label="Workout options" items={[{ label: 'Discard workout', onClick: discard, danger: true }]} />
@@ -144,7 +153,17 @@ function ActiveHero({ session }: { session: Session }) {
 }
 
 function IdleWorkout({ groups, onAdd }: { groups: BigGroupStatus[]; onAdd: (id: string) => void }) {
-  const { state, update } = useWout();
+  const { state, update, user } = useWout();
+  const [importing, setImporting] = useState(false);
+  const closeImport = useCallback(() => setImporting(false), []);
+  const queue = useImportQueue(user.id);
+  // Open an imported workout in the editor (only when nothing is in progress).
+  const openDraft = (d: Draft) => {
+    if (state.active) return false;
+    update(s => (s.active ? s : { ...s, active: draftToSession(d) }));
+    return true;
+  };
+  const startPast = (date: string) => update(s => { const b = beginSession(s); return b.active ? { ...b, active: notInFuture(setSessionDate(b.active, date)) } : b; });
   const recent = state.history.slice(0, 3);
   const last = state.history[0];
   const importWorkouts = useImportWorkouts();
@@ -164,7 +183,32 @@ function IdleWorkout({ groups, onAdd }: { groups: BigGroupStatus[]; onAdd: (id: 
         <button className="btn primary lg block" style={{ marginTop: 12 }} onClick={() => update(beginSession)}>
           <Icon name="plus" size={20} stroke={2.6} />Start workout
         </button>
+        <div className="row" style={{ gap: 8, marginTop: 8 }}>
+          <DatePick value={null} label="Log a past workout: choose its date" className="btn tonal grow" onChange={startPast}>
+            <Icon name="calendar" size={17} />Past workout
+          </DatePick>
+          <button className="btn tonal grow" onClick={() => setImporting(true)}><Icon name="sparkle" size={17} />Import notes</button>
+        </div>
       </section>
+      {importing && <ImportLog onClose={closeImport} onOpenDraft={openDraft} />}
+      {queue.length > 0 && (
+        <section className="card" aria-label="Imported workouts to review">
+          <div className="card-title">Imported workouts to review</div>
+          <div className="card-sub">Open each one, fix anything, then tap Finish to save it.</div>
+          <div className="group" style={{ marginTop: 8 }}>
+            {queue.map(d => (
+              <div key={d.id} className="list-row">
+                <div className="grow" style={{ minWidth: 0 }}>
+                  <div className="t">{d.label}</div>
+                  <div className="s ellipsis">{d.date ? dayLabel(new Date(d.date + 'T12:00').getTime()) : 'Today'} · {d.exercises.map(e => `${exerciseById.get(e.exerciseId)?.name ?? e.exerciseId} ${draftSetsText(e.sets)}`).join('; ')}</div>
+                </div>
+                <button className="btn sm tonal" onClick={() => { if (openDraft(d)) setQueue(user.id, queue.filter(x => x.id !== d.id)); }}>Review</button>
+                <button className="icon-btn round sm plain" aria-label={`Remove imported ${d.label}`} onClick={() => setQueue(user.id, queue.filter(x => x.id !== d.id))}><Icon name="trash" size={16} /></button>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
       {fresh && (
         <section className="card row" style={{ gap: 12 }}>
           <Icon name="upload" />

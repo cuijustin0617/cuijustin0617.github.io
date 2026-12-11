@@ -8,6 +8,11 @@ export function lb(n: number | null | undefined, digits = 1) {
 }
 export const whole = (n: number) => Math.round(n).toLocaleString('en-US');
 export const signedLb = (n: number) => (n >= 0 ? '+' : '−') + lb(Math.abs(n), 0);
+/** Est. 1RM relative to bodyweight: "+25 lb added", or "30 lb assist" when it needs help. */
+export const addedMaxText = (n: number) => (n >= 0 ? `+${lb(n, 0)} lb added` : `${lb(-n, 0)} lb assist`);
+/** A logged set, with assistance or added load spelled out for bodyweight lifts. */
+export const setText = (weight: number, reps: number, kind: 'plain' | 'added' | 'assisted' = 'plain') =>
+  kind === 'assisted' ? `${lb(weight)} assist × ${reps}` : kind === 'added' ? `+${lb(weight)} × ${reps}` : `${lb(weight)} × ${reps}`;
 
 export function clock(ms: number) {
   const total = Math.max(0, Math.floor(ms / 1000));

@@ -32,9 +32,39 @@ const cors = {
 };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, 'content-type': 'application/json' } });
 
-type Msg = { role: 'system' | 'user' | 'assistant'; content: string };
+// Messages: text, or (for the user, in the import task) text and photo blocks.
+type Media = 'image/jpeg' | 'image/png' | 'image/webp';
+type Block = { type: 'text'; text: string } | { type: 'image'; source: { type: 'base64'; media_type: Media; data: string } };
+type Msg = { role: 'system' | 'user' | 'assistant'; content: string | Block[] };
+const MEDIA = ['image/jpeg', 'image/png', 'image/webp'];
+const MAX_IMAGES = 4, MAX_IMAGE_CHARS = 7_000_000; // base64 of a ~5 MB photo; the app sends ~0.3 MB
+const validBlock = (b: any): b is Block => !!b && (
+  (b.type === 'text' && typeof b.text === 'string')
+  || (b.type === 'image' && b.source?.type === 'base64' && MEDIA.includes(b.source.media_type) && typeof b.source.data === 'string'
+    && b.source.data.length <= MAX_IMAGE_CHARS && /^[A-Za-z0-9+/]+=*$/.test(b.source.data)));
 const valid = (m: unknown): m is Msg => !!m && typeof m === 'object'
-  && ['system', 'user', 'assistant'].includes((m as Msg).role) && typeof (m as Msg).content === 'string';
+  && ['system', 'user', 'assistant'].includes((m as Msg).role)
+  && (typeof (m as Msg).content === 'string'
+    || ((m as Msg).role === 'user' && Array.isArray((m as Msg).content) && ((m as Msg).content as unknown[]).length > 0 && ((m as Msg).content as unknown[]).length <= 12 && ((m as Msg).content as unknown[]).every(validBlock)));
+const textOf = (m: Msg) => (typeof m.content === 'string' ? m.content : m.content.map(b => (b.type === 'text' ? b.text : '')).join(''));
+const imagesOf = (m: Msg) => (typeof m.content === 'string' ? 0 : m.content.filter(b => b.type === 'image').length);
+
+// Reading workout notes: Claude replies with JSON in this shape (mirrors shared/log-import.ts).
+const IMPORT_SCHEMA = {
+  type: 'object', additionalProperties: false, required: ['status', 'questions', 'workouts', 'notes'],
+  properties: {
+    status: { type: 'string', enum: ['questions', 'proposal'] },
+    questions: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['id', 'question', 'options'],
+      properties: { id: { type: 'string' }, question: { type: 'string' }, options: { type: 'array', items: { type: 'string' } } } } },
+    workouts: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['label', 'date', 'note', 'exercises'],
+      properties: { label: { type: 'string' }, date: { type: 'string' }, note: { type: 'string' },
+        exercises: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['exerciseId', 'written', 'sets'],
+          properties: { exerciseId: { type: 'string' }, written: { type: 'string' },
+            sets: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['weight', 'reps'],
+              properties: { weight: { type: 'number' }, reps: { type: 'integer' } } } } } } } } } },
+    notes: { type: 'array', items: { type: 'string' } },
+  },
+};
 
 const apiKey = Deno.env.get('ANTHROPIC_API_KEY');
 const claude = apiKey ? new Anthropic({ apiKey }) : null;
@@ -54,15 +84,17 @@ Deno.serve(async req => {
   const body = await req.json().catch(() => null);
   const messages: unknown = body?.messages;
   if (!Array.isArray(messages) || !messages.length || messages.length > 60 || !messages.every(valid)) return json({ error: 'Bad request.' }, 400);
-  if (messages.reduce((n, m) => n + m.content.length, 0) > 300_000) return json({ error: 'Too much context. Pick a shorter history window in coach settings.' }, 413);
+  if (messages.reduce((n, m) => n + textOf(m).length, 0) > 300_000) return json({ error: 'Too much context. Pick a shorter history window in coach settings.' }, 413);
+  if (messages.reduce((n, m) => n + imagesOf(m), 0) > MAX_IMAGES) return json({ error: `Send at most ${MAX_IMAGES} photos.` }, 413);
+  const task = body?.task === 'import' ? 'import' : 'chat';
 
   // The app sends OpenAI-style messages; Claude takes system text as a top-level field.
-  const system = messages.filter(m => m.role === 'system').map(m => m.content).join('\n\n');
+  const system = messages.filter(m => m.role === 'system').map(textOf).join('\n\n');
   const turns = messages.filter(m => m.role !== 'system').map(m => ({ role: m.role as 'user' | 'assistant', content: m.content }));
   if (turns[0]?.role !== 'user') return json({ error: 'Bad request.' }, 400);
   const model = typeof body?.model === 'string' && MODELS[body.model] ? body.model : DEFAULT_MODEL;
   const opts = MODELS[model];
-  const search = body?.search === true;
+  const search = task === 'chat' && body?.search === true;
 
   try {
     const convo: Anthropic.Beta.Messages.BetaMessageParam[] = turns;
@@ -75,7 +107,7 @@ Deno.serve(async req => {
       const response = await claude.beta.messages.create({
         model,
         max_tokens: 16000,
-        output_config: { effort: opts.effort ?? EFFORT },
+        output_config: { effort: opts.effort ?? EFFORT, ...(task === 'import' ? { format: { type: 'json_schema' as const, schema: IMPORT_SCHEMA } } : {}) },
         // If Claude declines on a safety classifier, retry on the API's default fallback model.
         ...(opts.fallback ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const } : {}),
         ...(system ? { system } : {}),

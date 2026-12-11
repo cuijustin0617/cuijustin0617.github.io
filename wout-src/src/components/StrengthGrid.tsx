@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { BIG_GROUPS, bigGroupOf, type BigGroupId } from '../../shared/big-groups.ts';
 import { levels } from '../../shared/workout.ts';
-import { isAddedWeight } from '../../shared/strength.ts';
+import { isAddedWeight, isAssisted } from '../../shared/strength.ts';
 import { equipmentKind } from '../../shared/equipment.ts';
 import { lb, signedLb, shortDate } from '../lib/format.ts';
 import { LiftDetails, type Ranked } from './LiftRow.tsx';
@@ -81,11 +81,11 @@ export function StrengthGrid({ ranked, sexLabel }: { ranked: Ranked[]; sexLabel:
                 const ago = daysAgoLabel(r.at, now);
                 return (
                   <button key={r.exercise.id} className={'sg-tile lvl-' + levelBand(r)} onClick={() => setDetail(r)}
-                    aria-label={`${r.exercise.name}: est. 1RM ${added ? signedLb(r.estimatedMax) : lb(r.estimatedMax, 0)} lb from ${lb(r.set.weight)} by ${r.set.reps} on ${shortDate(r.at)}, ${r.percentile.level}${r.rankingKind === 'tier' ? '' : `, ${pct(r)} percentile`}. Record set ${ago === 'today' ? 'today' : ago + ' ago'}.`}>
+                    aria-label={`${r.exercise.name}: est. 1RM ${added ? signedLb(r.estimatedMax) : lb(r.estimatedMax, 0)} lb from ${lb(r.set.weight)}${isAssisted(r.exercise) ? ' lb assistance' : ''} by ${r.set.reps} on ${shortDate(r.at)}, ${r.percentile.level}${r.rankingKind === 'tier' ? '' : `, ${pct(r)} percentile`}. Record set ${ago === 'today' ? 'today' : ago + ' ago'}.`}>
                     <span className="sg-ago" title={`Record set ${shortDate(r.at)}`}>{ago}</span>
                     <span className="sg-name">{r.exercise.name}</span>
                     <span className="sg-max">{added ? signedLb(r.estimatedMax) : lb(r.estimatedMax, 0)}<small>{perHand ? ' /hand' : ' lb'}</small></span>
-                    <span className="sg-set">{lb(r.set.weight)}{added ? '+' : ''}×{r.set.reps} · {r.rankingKind === 'tier' ? r.percentile.level.slice(0, 5) + '.' : pct(r) + '%'}{r.rankingKind === 'proxy' ? '*' : ''}</span>
+                    <span className="sg-set">{isAssisted(r.exercise) ? '−' : ''}{lb(r.set.weight)}{added && !isAssisted(r.exercise) ? '+' : ''}×{r.set.reps} · {r.rankingKind === 'tier' ? r.percentile.level.slice(0, 5) + '.' : pct(r) + '%'}{r.rankingKind === 'proxy' ? '*' : ''}</span>
                   </button>
                 );
               })}

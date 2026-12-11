@@ -1,6 +1,6 @@
 import type { Exercise, Session, WorkoutState } from './workout.ts';
-import { levels } from './workout.ts';
-import { bodyweightAt, bodyweightStandards, isAddedWeight, latestBodyweight, oneRepMax, percentile, repMaxFromOneRepMax, tierRating } from './strength.ts';
+import { ASSISTED_IDS, levels } from './workout.ts';
+import { bodyweightAt, bodyweightStandards, effectiveLoad, isAddedWeight, isAssisted, latestBodyweight, oneRepMax, percentile, repMaxFromOneRepMax, tierRating } from './strength.ts';
 import { goalEquivalent, goalTime, localDate, chartDay } from './progress-goals.ts';
 import { setTime } from './training-progress.ts';
 import { realism, weeklyRate, weeksUntil, onTrack, ceilTo, LIFT_SCALE, type Realism } from './goal-math.ts';
@@ -49,7 +49,9 @@ function setE1rm(state: WorkoutState, exercise: Exercise, weight: number, reps: 
   if (isAddedWeight(exercise)) {
     const bw = bodyweightAt(state, at);
     if (bw === null) return null;
-    const total = oneRepMax(weight + bw, reps);
+    const load = effectiveLoad(exercise, weight) + bw;
+    if (load <= 0) return null;
+    const total = oneRepMax(load, reps);
     return total === null ? null : total - bw;
   }
   const v = oneRepMax(weight, reps);
@@ -67,7 +69,7 @@ export function buildAppearances(state: WorkoutState, byId: Map<string, Exercise
       for (const set of logged.sets) {
         if (!set.done || set.reps < 1) continue;
         const a = merged.get(logged.exerciseId) ?? { sessionId: session.id, at, volume: 0, sets: 0, maxWeight: -1, maxWeightSet: { weight: 0, reps: 0 }, bestE1rm: null, bestE1rmSet: null };
-        a.volume += set.weight * set.reps;
+        if (!exercise || !isAssisted(exercise)) a.volume += set.weight * set.reps;
         a.sets += 1;
         if (set.weight > a.maxWeight || (set.weight === a.maxWeight && set.reps > a.maxWeightSet.reps)) { a.maxWeight = set.weight; a.maxWeightSet = { weight: set.weight, reps: set.reps }; }
         const e = exercise ? setE1rm(state, exercise, set.weight, set.reps, setTime(session, set.completedAt)) : null;
@@ -126,7 +128,7 @@ export function buildRecap(state: WorkoutState, byId: Map<string, Exercise>, ses
 
     // Heaviest weight ever (added load for weighted bodyweight moves). Zero-load sets never count.
     const priorMax = maxBy(prior, a => a.maxWeight);
-    if (priorMax !== null && now.maxWeight > priorMax && now.maxWeight > 0) {
+    if (!isAssisted(exercise) && priorMax !== null && now.maxWeight > priorMax && now.maxWeight > 0) {
       const at = prior.filter(a => a.maxWeight === priorMax).at(-1)!.at;
       heaviest.push({ kind: 'heaviest', id: 'heavy-' + exerciseId, exerciseId, set: now.maxWeightSet, previous: { weight: priorMax, at }, trend: [...prior.slice(-6).map(a => a.maxWeight), now.maxWeight] });
       prBadge.add(exerciseId);
@@ -210,7 +212,7 @@ export function buildRecap(state: WorkoutState, byId: Map<string, Exercise>, ses
   // Biggest workout (total volume, else total sets) of your last N workouts.
   const priorSessions = state.history.filter(s => s.id !== sessionId && sessionTime(s) < t).sort((a, b) => sessionTime(b) - sessionTime(a)).slice(0, VOLUME_WINDOW);
   const doneSets = (s: Session) => s.exercises.flatMap(e => e.sets).filter(x => x.done && x.reps >= 1);
-  const vol = (s: Session) => doneSets(s).reduce((n, x) => n + x.weight * x.reps, 0);
+  const vol = (s: Session) => s.exercises.filter(e => !ASSISTED_IDS.has(e.exerciseId)).flatMap(e => e.sets).filter(x => x.done && x.reps >= 1).reduce((n, x) => n + x.weight * x.reps, 0);
   const totalSets = doneSets(session).length, totalVolume = vol(session);
   const workoutCards: RecapCard[] = [];
   if (priorSessions.length >= MIN_PRIOR_WORKOUTS) {

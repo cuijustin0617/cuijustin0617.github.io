@@ -1,5 +1,5 @@
 import type {Exercise, Session, WorkoutState} from './workout.ts';
-import {bodyweightAt, isAddedWeight, oneRepMax} from './strength.ts';
+import {bodyweightAt, effectiveLoad, isAddedWeight, oneRepMax} from './strength.ts';
 
 export type TrendMetric = 'max' | 'weight' | 'reps';
 export type TrendPoint = {at:number; value:number; note:string};
@@ -29,7 +29,8 @@ export function exerciseTrend(state:WorkoutState, exercise:Exercise, metric:Tren
    if(metric==='max') {
     const bw=usesBodyweight?bodyweightAt(state,at):0;
     if(bw===null) continue;
-    const total=oneRepMax(set.weight+bw,set.reps);
+    const load=effectiveLoad(exercise,set.weight)+bw;
+    const total=usesBodyweight&&load<=0?null:oneRepMax(load,set.reps);
     value=total===null?null:total-bw;
     if(!usesBodyweight && value!==null && value<=0) continue;
    }
