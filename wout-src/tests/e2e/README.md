@@ -8,6 +8,9 @@ node tests/e2e/mock-supabase.mjs dist-pages 9000 &
 node tests/e2e/sync.e2e.cjs /tmp/shots http://localhost:9000 path/to/wout-workouts.json
 node tests/e2e/recap-goals.e2e.cjs http://localhost:9000 path/to/wout-workouts.json /tmp/shots
 node tests/e2e/features.e2e.cjs http://localhost:9000 path/to/wout-workouts.json /tmp/shots [bento]
+# AI coach: start a second mock with the stand-in AI endpoint
+MOCK_AI=1 node tests/e2e/mock-supabase.mjs dist-pages 9001 &
+node tests/e2e/coach.e2e.cjs http://localhost:9001 path/to/wout-workouts.json /tmp/shots [bento] [dark]
 ```
 
 Both take an exported `wout-workouts.json` (yours stays local; never commit it). Requires Playwright.
