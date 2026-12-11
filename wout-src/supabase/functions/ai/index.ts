@@ -5,14 +5,23 @@
 //   1. Edge Functions → Deploy a new function → Via editor. Name it "ai", paste this file, Deploy.
 //   2. Edge Functions → Secrets: add ANTHROPIC_API_KEY (from platform.claude.com → API keys).
 //   3. In wout/config.min.js add:  ai: { endpoint: "supabase" },
-// Optional secrets: CLAUDE_MODEL (default claude-opus-5-5), AI_EFFORT (low | medium | high, default medium),
-// ALLOWED_ORIGIN (default https://cuijustin0617.github.io).
+// The app sends the model picked in Profile; only the models below are accepted.
+// Optional secrets: CLAUDE_MODEL (default when the app sends none, default claude-opus-5-5),
+// AI_EFFORT (low | medium | high, default medium), ALLOWED_ORIGIN (default https://cuijustin0617.github.io).
 import Anthropic from 'npm:@anthropic-ai/sdk@1';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
 const ORIGIN = Deno.env.get('ALLOWED_ORIGIN') ?? 'https://cuijustin0617.github.io';
-const MODEL = Deno.env.get('CLAUDE_MODEL') ?? 'claude-opus-5-5';
 const EFFORT = (Deno.env.get('AI_EFFORT') ?? 'medium') as 'low' | 'medium' | 'high';
+// Allowed models. `fallback`: retry on the API's default fallback model if a safety classifier declines
+// (not offered for Haiku). Fable is tuned to start at high effort.
+const MODELS: Record<string, { fallback: boolean; effort?: 'low' | 'medium' | 'high' }> = {
+  'claude-opus-5-5': { fallback: true },
+  'claude-sonnet-5-5': { fallback: true },
+  'claude-haiku-5-5': { fallback: false },
+  'claude-fable-5-2': { fallback: true, effort: 'high' },
+};
+const DEFAULT_MODEL = MODELS[Deno.env.get('CLAUDE_MODEL') ?? ''] ? Deno.env.get('CLAUDE_MODEL')! : 'claude-opus-5-5';
 const cors = {
   'access-control-allow-origin': ORIGIN,
   'access-control-allow-headers': 'authorization, apikey, content-type',
@@ -49,24 +58,26 @@ Deno.serve(async req => {
   const system = messages.filter(m => m.role === 'system').map(m => m.content).join('\n\n');
   const turns = messages.filter(m => m.role !== 'system').map(m => ({ role: m.role as 'user' | 'assistant', content: m.content }));
   if (turns[0]?.role !== 'user') return json({ error: 'Bad request.' }, 400);
+  const model = typeof body?.model === 'string' && MODELS[body.model] ? body.model : DEFAULT_MODEL;
+  const opts = MODELS[model];
 
   try {
     const response = await claude.beta.messages.create({
-      model: MODEL,
+      model,
       max_tokens: 16000,
-      output_config: { effort: EFFORT },
+      output_config: { effort: opts.effort ?? EFFORT },
       // If Claude declines on a safety classifier, retry on the API's default fallback model.
-      betas: ['server-side-fallback-2026-07-01'],
-      fallbacks: 'default',
+      ...(opts.fallback ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const } : {}),
       ...(system ? { system } : {}),
       messages: turns,
     });
     if (response.stop_reason === 'refusal') return json({ error: 'Claude declined to answer that. Try rephrasing.' }, 422);
     const text = response.content.flatMap(b => (b.type === 'text' ? [b.text] : [])).join('\n').trim();
-    return text ? json({ text }) : json({ error: 'Empty answer.' }, 502);
+    return text ? json({ text, model: response.model }) : json({ error: 'Empty answer.' }, 502);
   } catch (e) {
     if (e instanceof Anthropic.AuthenticationError) return json({ error: 'The Claude API key on the server is invalid.' }, 502);
     if (e instanceof Anthropic.RateLimitError) return json({ error: 'AI is busy. Try again in a minute.' }, 429);
+    if (e instanceof Anthropic.NotFoundError || e instanceof Anthropic.PermissionDeniedError) return json({ error: `Your Claude account can't use ${model}. Pick another model in Profile.` }, 502);
     if (e instanceof Anthropic.APIError) return json({ error: `Claude API error ${e.status ?? ''}`.trim() }, 502);
     return json({ error: 'Could not reach Claude.' }, 502);
   }

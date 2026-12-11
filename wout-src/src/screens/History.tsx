@@ -11,7 +11,7 @@ import { Sheet } from '../components/Sheet.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { DEFAULT_SESSION_NAME, isAutoName, muscleTitle, pastSessionTitle } from '../../shared/session-title.ts';
 import { exerciseById } from '../../shared/catalog.ts';
-import { ProfileButton, repeatSession } from './Workout.tsx';
+import { ExercisesButton, ProfileButton, repeatSession } from './Workout.tsx';
 import { useRecordSummaries } from './Recap.tsx';
 import { RecordBadges } from '../components/RecordBadges.tsx';
 import { NoteField } from '../components/NoteField.tsx';
@@ -74,6 +74,7 @@ export function HistoryScreen() {
     <>
       <div className="topbar">
         <h1 className="title">History</h1>
+        <ExercisesButton />
         <ProfileButton />
       </div>
       {sessions.length === 0 && <div className="card empty"><strong>No finished workouts yet</strong>Finish a workout and it appears here.</div>}

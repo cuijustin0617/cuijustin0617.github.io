@@ -1,4 +1,6 @@
+import { useSyncExternalStore } from 'react';
 import type { ChatMessage } from '../../shared/ai-context.ts';
+import { DEFAULT_AI_MODEL, isAiModel, type AiModelId } from '../../shared/ai-models.ts';
 import { ApiError, api } from './api.ts';
 
 /**
@@ -19,21 +21,37 @@ function endpointUrl(): string | null {
 
 export const aiEnabled = () => endpointUrl() !== null;
 
-export async function askAI(messages: ChatMessage[], signal?: AbortSignal): Promise<string> {
+// ---- Model preference (per device)
+const MODEL_KEY = 'wout-ai-model';
+const listeners = new Set<() => void>();
+export function getAiModel(): AiModelId {
+  try { const v = localStorage.getItem(MODEL_KEY); return isAiModel(v) ? v : DEFAULT_AI_MODEL; } catch { return DEFAULT_AI_MODEL; }
+}
+export function setAiModel(id: AiModelId) {
+  try { localStorage.setItem(MODEL_KEY, id); } catch { /* ignore */ }
+  listeners.forEach(l => l());
+}
+export function useAiModel() {
+  return useSyncExternalStore(cb => { listeners.add(cb); return () => listeners.delete(cb); }, getAiModel, getAiModel);
+}
+
+export type AiAnswer = { text: string; model: string };
+
+export async function askAI(messages: ChatMessage[], signal?: AbortSignal, model: AiModelId = getAiModel()): Promise<AiAnswer> {
   const url = endpointUrl();
   if (!url) throw new ApiError('AI is not connected yet.', 503);
   const headers: Record<string, string> = { 'content-type': 'application/json', ...(await api.authHeaders()) };
   let res: Response;
   try {
-    res = await fetch(url, { method: 'POST', headers, body: JSON.stringify({ messages }), signal });
+    res = await fetch(url, { method: 'POST', headers, body: JSON.stringify({ messages, model }), signal });
   } catch (e) {
     if ((e as Error).name === 'AbortError') throw e;
-    throw new ApiError('You appear to be offline.', 0);
+    throw new ApiError('Could not reach the AI service. Check your connection.', 0);
   }
   const data = await res.json().catch(() => null);
   if (!res.ok) throw new ApiError(data?.error ?? `AI request failed (${res.status}).`, res.status);
-  // Our function returns { text }; a raw OpenAI-compatible response is accepted too.
+  // Our function returns { text, model }; a raw OpenAI-compatible response is accepted too.
   const text: unknown = data?.text ?? data?.choices?.[0]?.message?.content;
   if (typeof text !== 'string' || !text.trim()) throw new ApiError('The AI returned an empty answer.', 502);
-  return text.trim();
+  return { text: text.trim(), model: typeof data?.model === 'string' ? data.model : model };
 }

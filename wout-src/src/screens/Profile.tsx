@@ -6,6 +6,8 @@ import { getStyle, setStyle } from '../lib/theme.ts';
 import { exportWorkouts, useImportWorkouts } from '../lib/importExport.ts';
 import { ago, lb } from '../lib/format.ts';
 import { NumberInput } from '../components/ExerciseCard.tsx';
+import { AI_MODELS, type AiModelId } from '../../shared/ai-models.ts';
+import { aiEnabled, setAiModel, useAiModel } from '../lib/ai.ts';
 import { Icon } from '../components/Icon.tsx';
 import { UnitSwitch } from '../components/UnitSwitch.tsx';
 import { bwFromDisplay, bwToDisplay, fmtBw, useBwUnit } from '../lib/units.ts';
@@ -16,6 +18,7 @@ export function ProfileScreen() {
   const { user, state, update, sync, syncMessage, revision, lastSaved, signOut, toast, restDefault, setRestDefault } = useWout();
   const bw = latestBodyweight(state);
   const unit = useBwUnit();
+  const aiModel = useAiModel();
   const [weight, setWeight] = useState(bw ?? 0);
   const [bento, setBento] = useState(getStyle() === 'bento');
   const toggleBento = () => { const next = !bento; setBento(next); setStyle(next ? 'bento' : 'expressive'); };
@@ -74,6 +77,20 @@ export function ProfileScreen() {
             <div className="small muted">Soft pastel tiles in violet. Off uses the teal Expressive style. Saved on this device.</div>
           </div>
           <button className="switch" role="switch" aria-checked={bento} aria-labelledby="bento-label" onClick={toggleBento} />
+        </div>
+      </section>
+
+      <div className="section-label">AI coach</div>
+      <section className="card">
+        <div className="small muted" style={{ marginBottom: 8 }}>{aiEnabled() ? 'Model the coach uses on this device. Prices per million tokens (in / out).' : 'In-app answers aren\u2019t connected on this site yet; the coach copies your question with your data instead.'}</div>
+        <div className="model-list" role="radiogroup" aria-label="AI coach model">
+          {AI_MODELS.map(m => (
+            <button key={m.id} role="radio" aria-checked={aiModel === m.id} className="model-row" onClick={() => setAiModel(m.id as AiModelId)}>
+              <span className="radio-dot" aria-hidden="true" />
+              <span className="grow"><span className="t">{m.name}</span><span className="s">{m.blurb}</span></span>
+              <span className="price">{m.price}</span>
+            </button>
+          ))}
         </div>
       </section>
 

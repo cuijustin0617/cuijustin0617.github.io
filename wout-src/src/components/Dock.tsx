@@ -10,7 +10,7 @@ const tabs = [
 ] as const;
 
 /** Glass bubble navigation + floating rest timer + context action button. */
-export function Dock({ route, fab }: { route: string; fab: { label: string; icon: 'plus' | 'search'; onClick: () => void } }) {
+export function Dock({ route, fab }: { route: string; fab: { label: string; icon: 'plus' | 'search' | 'sparkle'; onClick: () => void } }) {
   const { rest, adjustRest, stopRest } = useWout();
   const now = useNow(250, !!rest);
   const left = rest ? Math.max(0, rest.endsAt - now) : 0;
@@ -40,7 +40,7 @@ export function Dock({ route, fab }: { route: string; fab: { label: string; icon
             </a>
           ))}
         </div>
-        <button className="fab glass" onClick={fab.onClick} aria-label={fab.label}>
+        <button className={'fab glass' + (fab.icon === 'sparkle' ? ' fab-ai' : '')} onClick={fab.onClick} aria-label={fab.label}>
           <Icon name={fab.icon} size={26} stroke={2.4} />
         </button>
       </nav>

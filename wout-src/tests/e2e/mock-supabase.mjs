@@ -5,6 +5,7 @@ import { join, extname } from 'node:path';
 import { randomUUID } from 'node:crypto';
 const [dist, port = '9000', confirm = 'auto'] = process.argv.slice(2);
 const users = new Map(), tokens = new Map(), rows = new Map();
+const aiLog = [];
 const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url');
 const jwt = sub => `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub, role: 'authenticated', exp: Math.floor(Date.now() / 1000) + 3600, aud: 'authenticated' })}.sig`;
 const session = u => { const t = jwt(u.id); tokens.set(t, u.id); return { access_token: t, refresh_token: randomUUID(), token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, user: pub(u) }; };
@@ -41,11 +42,23 @@ http.createServer(async (req, res) => {
     if (r && r.revision === json.p_revision) { r.data = json.p_data; r.revision++; return send(res, 200, { revision: r.revision, conflict: false }); }
     return send(res, 200, { revision: json.p_revision, conflict: true });
   }
+  // Stand-in for the Claude edge function (MOCK_AI=1): echoes the model and returns Markdown.
+  if (p === '/sb/functions/v1/ai') {
+    if (req.method === 'OPTIONS') return send(res, 204, '');
+    if (!uid) return send(res, 401, { error: 'Sign in to use AI.' });
+    const msgs = json?.messages ?? [];
+    aiLog.push({ model: json?.model, count: msgs.length, first: msgs[1]?.content ?? '' });
+    const q = msgs.at(-1)?.content ?? '';
+    if (/fail/i.test(q)) return send(res, 502, { error: 'Claude API error 529' });
+    const text = `**Short answer:** yes.\n\n## Plan\n1. Squat 3×5 at \`185 lb\`\n2. Row 3×8\n   - pause 1s\n\n| Lift | Sets |\n|:--|--:|\n| Squat | 3 |\n| Row | 3 |\n\n> Turn ${msgs.filter(m => m.role === 'user').length}`;
+    return send(res, 200, { text, model: json?.model ?? 'claude-opus-5-5' });
+  }
+  if (p === '/__ai') return send(res, 200, aiLog);
   if (p === '/__rows') return send(res, 200, [...rows.values()]);
   if (p === '/__bump') { for (const r of rows.values()) r.revision += 1; return send(res, 200, { ok: true }); }
   if (p.startsWith('/wout/')) {
     let file = join(dist, p.slice(6) || 'index.html');
-    if (p === '/wout/config.min.js') return send(res, 200, `window.WOUT_CONFIG={backend:"supabase",supabaseUrl:location.origin+"/sb",supabaseAnonKey:"test-anon"};`, 'text/javascript');
+    if (p === '/wout/config.min.js') return send(res, 200, `window.WOUT_CONFIG={backend:"supabase",supabaseUrl:location.origin+"/sb",supabaseAnonKey:"test-anon"${process.env.MOCK_AI ? ',ai:{endpoint:"supabase"}' : ''}};`, 'text/javascript');
     if (!existsSync(file)) return send(res, 404, 'nf', 'text/plain');
     return send(res, 200, readFileSync(file), types[extname(file)] ?? 'application/octet-stream');
   }

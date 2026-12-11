@@ -1,12 +1,10 @@
 import { useMemo, useState } from 'react';
 import { suggestRoutine, startRoutine } from '../../shared/routine.ts';
-import { routineMessages } from '../../shared/ai-context.ts';
-import { shortExerciseName } from '../../shared/session-title.ts';
 import { useWout } from '../lib/store.tsx';
 import { useCatalog } from '../lib/hooks.ts';
 import { lb } from '../lib/format.ts';
 import { Icon } from './Icon.tsx';
-import { AiSheet } from './AiSheet.tsx';
+import { CoachChat } from './CoachChat.tsx';
 
 /** "Suggested for today": a full workout built from your recent exercises and the balance ranking. */
 export function RoutineCard() {
@@ -48,11 +46,7 @@ export function RoutineCard() {
       {routine.missing.length > 0 && <div className="tiny muted">No recent {routine.missing.join(' / ').toLowerCase()} exercise to suggest — add one to start tracking it.</div>}
       <div className="tiny muted">Only exercises you did in the last {routine.windowDays} days · weights from last time.</div>
       <button className="btn primary block" onClick={() => update(s => startRoutine(s, routine))}><Icon name="workout" size={19} />Start this workout</button>
-      {ai && (
-        <AiSheet title="Ask about this workout" onClose={() => setAi(false)}
-          suggestions={['Is this a good plan for today?', 'Adjust it for 30 minutes', 'Swap anything that needs a barbell', `Should I go heavier on ${shortExerciseName(routine.items[0].exercise)}?`]}
-          build={q => routineMessages(state, catalog, routine, q)} />
-      )}
+      {ai && <CoachChat context="routine" routine={routine} onClose={() => setAi(false)} />}
     </section>
   );
 }

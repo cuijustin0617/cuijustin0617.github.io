@@ -22,6 +22,11 @@ export function repeatSession(state: WorkoutState, session: Session): WorkoutSta
   return next;
 }
 
+/** Exercise library shortcut for top bars (the bottom-right button is the coach off the Workout tab). */
+export function ExercisesButton() {
+  return <a href="#/exercises" className="icon-btn round" aria-label="Exercise library"><Icon name="search" /></a>;
+}
+
 export function ProfileButton() {
   const { user } = useWout();
   const initials = user.name.split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();

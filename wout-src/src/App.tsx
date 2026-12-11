@@ -7,6 +7,7 @@ import { WoutProvider, reconcileInitial, useWout } from './lib/store.tsx';
 import { go, useRoute } from './lib/hooks.ts';
 import { Dock, Toasts } from './components/Dock.tsx';
 import { ExercisePicker } from './components/ExercisePicker.tsx';
+import { CoachChat } from './components/CoachChat.tsx';
 import { AuthScreen, SetupScreen } from './screens/Auth.tsx';
 import { WorkoutScreen } from './screens/Workout.tsx';
 import { ProgressScreen } from './screens/Progress.tsx';
@@ -61,6 +62,7 @@ function Shell() {
   const [route, sub] = useRoute();
   const { state, update, rest, sync, syncMessage, resolveConflict } = useWout();
   const [picking, setPicking] = useState(false);
+  const [coach, setCoach] = useState(false);
   // Recap opened by Finish: shown immediately (same render as the save), then mirrored in the URL.
   const [popId, setPopId] = useState<string | null>(null);
   useEffect(() => {
@@ -72,7 +74,7 @@ function Shell() {
   const recapId = route === 'recap' && sub ? sub : popId;
   const fab = route === 'workout'
     ? { label: 'Add exercise', icon: 'plus' as const, onClick: () => setPicking(true) }
-    : { label: 'Search exercises', icon: 'search' as const, onClick: () => go('exercises') };
+    : { label: 'AI coach', icon: 'sparkle' as const, onClick: () => setCoach(true) };
 
   if (recapId) {
     return (
@@ -103,6 +105,7 @@ function Shell() {
       </main>
       <Dock route={route} fab={fab} />
       <Toasts />
+      {coach && <CoachChat context={route} onClose={() => setCoach(false)} />}
       {picking && (
         <ExercisePicker exclude={state.active?.exercises.map(e => e.exerciseId) ?? []} onClose={() => setPicking(false)}
           onPick={id => { update(s => addAccessibleExercise(s, id)); setPicking(false); if (route !== 'workout') go('workout'); }} />

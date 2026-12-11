@@ -29,7 +29,10 @@ const overflow = p => p.evaluate(() => document.documentElement.scrollWidth - wi
   if (await shuffle.count()) { await shuffle.click(); const second = await card.locator('.routine-name').allInnerTexts(); ok(second.join() !== first.join(), 'shuffle shows a different plan: ' + second.join(', ')); }
   // AI fallback copies a prompt with data, no email
   await card.getByRole('button', { name: 'Ask AI about this workout' }).click();
-  await p.getByRole('button', { name: /Copy question with my data/ }).click(); await p.waitForTimeout(200);
+  const coach = p.getByRole('dialog', { name: 'AI coach' });
+  await coach.locator('.coach-suggest button').first().click();
+  await coach.getByRole('button', { name: 'Send' }).click();
+  await coach.getByRole('button', { name: /Copy question with my data/ }).click(); await p.waitForTimeout(200);
   const clip = await p.evaluate(() => navigator.clipboard.readText());
   ok(/Recent workouts/.test(clip) && /Suggested workout/.test(clip) && !/@/.test(clip), 'AI fallback copies prompt with workouts, no email');
   await p.keyboard.press('Escape'); await p.waitForTimeout(250);

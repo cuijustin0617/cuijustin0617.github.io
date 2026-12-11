@@ -7,7 +7,7 @@ import { useCatalog } from '../lib/hooks.ts';
 import { lb } from '../lib/format.ts';
 import { LiftRow, type Ranked } from '../components/LiftRow.tsx';
 import { NumberInput } from '../components/ExerciseCard.tsx';
-import { ProfileButton } from './Workout.tsx';
+import { ExercisesButton, ProfileButton } from './Workout.tsx';
 import { MusclesTab } from './Muscles.tsx';
 import { WeightTab } from './Weight.tsx';
 import { GoalsTab } from './Goals.tsx';
@@ -24,6 +24,7 @@ export function ProgressScreen({ tab }: { tab: string }) {
     <>
       <div className="topbar">
         <h1 className="title">Progress</h1>
+        <ExercisesButton />
         <ProfileButton />
       </div>
       <div className="seg" role="tablist" aria-label="Progress views">
