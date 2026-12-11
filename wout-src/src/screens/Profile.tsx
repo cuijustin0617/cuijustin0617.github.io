@@ -2,119 +2,184 @@ import { useRef, useState } from 'react';
 import { latestBodyweight, logBodyweight } from '../../shared/strength.ts';
 import { useWout } from '../lib/store.tsx';
 import { api } from '../lib/api.ts';
-import { getStyle, setStyle } from '../lib/theme.ts';
+import { THEMES, setTheme, useTheme } from '../lib/theme.ts';
 import { exportWorkouts, useImportWorkouts } from '../lib/importExport.ts';
-import { ago, lb } from '../lib/format.ts';
+import { ago } from '../lib/format.ts';
 import { NumberInput } from '../components/ExerciseCard.tsx';
-import { AI_MODELS, type AiModelId } from '../../shared/ai-models.ts';
-import { aiEnabled, setAiModel, useAiModel } from '../lib/ai.ts';
+import { aiEnabled } from '../lib/ai.ts';
+import { HISTORY_WINDOWS, setCoachDefaults, shortModelName, useCoachDefaults, windowLabel } from '../lib/coach-store.ts';
+import { CoachModelList } from '../components/CoachSheets.tsx';
+import { Sheet } from '../components/Sheet.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { UnitSwitch } from '../components/UnitSwitch.tsx';
 import { bwFromDisplay, bwToDisplay, fmtBw, useBwUnit } from '../lib/units.ts';
 
 const SYNC_LABEL = { saved: 'All changes synced', saving: 'Saving…', pending: 'Saving soon…', offline: 'Offline · saved on this device', conflict: 'Needs your choice', error: 'Sync paused' } as const;
+const REST_OPTIONS = [60, 90, 120, 180, 240];
+const restLabel = (s: number) => (s % 60 === 0 ? `${s / 60} min` : `${s} s`);
+const initials = (name: string, email: string) => {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  return ((words.length > 1 ? words[0][0] + words[1][0] : words[0]?.slice(0, 1)) || email.slice(0, 1) || '?').toUpperCase();
+};
+
+type Picker = 'none' | 'weight' | 'rest' | 'model' | 'history';
+
+/** A settings row that opens a picker: label, current value, chevron. */
+function PickRow({ label, value, onClick, icon }: { label: string; value: string; onClick: () => void; icon?: Parameters<typeof Icon>[0]['name'] }) {
+  return (
+    <button className="tl-row" onClick={onClick} aria-haspopup="dialog">
+      {icon && <span className="tl-row-icon"><Icon name={icon} size={20} /></span>}
+      <span className="grow t">{label}</span>
+      <span className="v">{value}</span>
+      <Icon name="chevronRight" size={16} stroke={2.3} />
+    </button>
+  );
+}
 
 export function ProfileScreen() {
   const { user, state, update, sync, syncMessage, revision, lastSaved, signOut, toast, restDefault, setRestDefault } = useWout();
   const bw = latestBodyweight(state);
   const unit = useBwUnit();
-  const aiModel = useAiModel();
+  const coach = useCoachDefaults();
   const [weight, setWeight] = useState(bw ?? 0);
-  const [bento, setBento] = useState(getStyle() === 'bento');
-  const toggleBento = () => { const next = !bento; setBento(next); setStyle(next ? 'bento' : 'expressive'); };
+  const [picker, setPicker] = useState<Picker>('none');
+  const theme = useTheme();
   const file = useRef<HTMLInputElement>(null);
+  const closePicker = () => setPicker('none');
 
   const importWorkouts = useImportWorkouts();
   const exportData = () => exportWorkouts(state);
   const importData = (f: File) => importWorkouts(f);
+  const syncText = sync === 'saved' && lastSaved ? `Synced ${ago(lastSaved)}` : SYNC_LABEL[sync];
 
   return (
-    <>
+    <div className="profile">
       <div className="topbar">
         <a href="#/workout" className="icon-btn round" aria-label="Back"><Icon name="chevronLeft" /></a>
         <h1 className="title grow">Profile</h1>
       </div>
 
-      <section className="hero row" style={{ gap: 12 }}>
-        <div className="brand-mark" style={{ width: 48, height: 48, fontSize: 18, fontWeight: 800 }}>{user.name.slice(0, 1).toUpperCase()}</div>
+      <section className="profile-account">
+        <span className="profile-avatar" aria-hidden="true">{initials(user.name, user.email)}</span>
         <div className="grow">
-          <div style={{ fontWeight: 800, fontSize: 18 }}>{user.name}</div>
-          <div className="small muted ellipsis">{user.email}</div>
+          <div className="profile-name ellipsis">{user.name}</div>
+          <div className="profile-email ellipsis">{user.email}</div>
+          <div className={'profile-sync ' + sync} title={`Revision ${revision}`}><span className="dot" aria-hidden="true" /><span className="ellipsis">{syncText}</span></div>
+          {syncMessage && <div className="profile-email">{syncMessage}</div>}
         </div>
       </section>
 
-      <section className="card">
-        <div className="row">
-          <Icon name="cloud" />
-          <div className="grow">
-            <div style={{ fontWeight: 700 }}>{SYNC_LABEL[sync]}</div>
-            <div className="small muted">{syncMessage || (lastSaved ? `Last saved ${ago(lastSaved)}` : `Revision ${revision}`)}</div>
+      <div className="tl-group-label">Body</div>
+      <div className="tl-group">
+        <PickRow label="Bodyweight" value={bw ? fmtBw(bw) : 'Not set'} onClick={() => { setWeight(bw ?? 0); setPicker('weight'); }} />
+        <div className="tl-row">
+          <span className="grow t">Strength standards</span>
+          <div className="seg sm" role="radiogroup" aria-label="Reference group">
+            {(['male', 'female'] as const).map(sex => (
+              <button key={sex} role="radio" aria-checked={state.profile.sex === sex} aria-pressed={state.profile.sex === sex}
+                onClick={() => update(s => ({ ...s, profile: { ...s.profile, sex } }))}>{sex === 'male' ? 'Men' : 'Women'}</button>
+            ))}
           </div>
         </div>
-      </section>
-
-      <div className="section-label">Strength reference</div>
-      <section className="card stack">
-        <div className="seg" role="radiogroup" aria-label="Reference group">
-          {(['male', 'female'] as const).map(sex => (
-            <button key={sex} role="radio" aria-checked={state.profile.sex === sex} aria-pressed={state.profile.sex === sex}
-              onClick={() => update(s => ({ ...s, profile: { ...s.profile, sex } }))}>{sex === 'male' ? 'Men' : 'Women'}</button>
-          ))}
-        </div>
-        <div className="row">
-          <NumberInput key={unit} className="input" value={Math.round(bwToDisplay(weight) * 10) / 10} onCommit={n => setWeight(bwFromDisplay(n))} label={`Bodyweight in ${unit === 'kg' ? 'kilograms' : 'pounds'}`} max={unit === 'kg' ? 680 : 1500} />
+        <div className="tl-row">
+          <span className="grow t">Units</span>
           <UnitSwitch />
-          <button className="btn primary" disabled={!weight} onClick={() => update(s => logBodyweight(s, weight)) && toast('Bodyweight logged')}>Log bodyweight</button>
         </div>
-        <div className="tiny muted">Current: {bw ? fmtBw(bw) : 'not set'}. Percentiles use community strength standards without age adjustment.</div>
-      </section>
+      </div>
+      <div className="tl-group-note">Bodyweight unit only; lifts stay in pounds. Percentiles use community strength standards without age adjustment.</div>
 
-      <div className="section-label">Appearance</div>
-      <section className="card">
-        <div className="row" style={{ gap: 12 }}>
-          <div className="grow">
-            <div id="bento-label" style={{ fontWeight: 700 }}>Bento style</div>
-            <div className="small muted">Soft pastel tiles in violet. Off uses the teal Expressive style. Saved on this device.</div>
+      <div className="tl-group-label">App</div>
+      <div className="tl-group">
+        <div className="tl-row tl-row-block">
+          <span className="t">Theme</span>
+          <div className="theme-picker" role="radiogroup" aria-label="Theme">
+            {THEMES.map(t => (
+              <button key={t.id} role="radio" aria-checked={theme === t.id} className={'theme-opt ' + t.id} onClick={() => setTheme(t.id)}>
+                <span className="theme-swatch" aria-hidden="true"><i /><i /><i /></span>
+                <span className="t">{t.name}</span><span className="s">{t.blurb}</span>
+              </button>
+            ))}
           </div>
-          <button className="switch" role="switch" aria-checked={bento} aria-labelledby="bento-label" onClick={toggleBento} />
+          <div className="tiny muted">Saved on this device.</div>
         </div>
-      </section>
+        <PickRow label="Rest timer" value={restLabel(restDefault)} onClick={() => setPicker('rest')} />
+      </div>
 
-      <div className="section-label">AI coach</div>
-      <section className="card">
-        <div className="small muted" style={{ marginBottom: 8 }}>{aiEnabled() ? 'Model the coach uses on this device. Prices per million tokens (in / out).' : 'In-app answers aren\u2019t connected on this site yet; the coach copies your question with your data instead.'}</div>
-        <div className="model-list" role="radiogroup" aria-label="AI coach model">
-          {AI_MODELS.map(m => (
-            <button key={m.id} role="radio" aria-checked={aiModel === m.id} className="model-row" onClick={() => setAiModel(m.id as AiModelId)}>
-              <span className="radio-dot" aria-hidden="true" />
-              <span className="grow"><span className="t">{m.name}</span><span className="s">{m.blurb}</span></span>
-              <span className="price">{m.price}</span>
-            </button>
-          ))}
+      <div className="tl-group-label">AI coach · defaults for new chats</div>
+      <div className="tl-group">
+        <PickRow label="Model" value={shortModelName(coach.model)} onClick={() => setPicker('model')} />
+        <PickRow label="History it sees" value={windowLabel(coach.history)} onClick={() => setPicker('history')} />
+        <div className="tl-row">
+          <span className="grow t" id="profile-web">Web search</span>
+          <button className="switch" role="switch" aria-checked={coach.search} aria-labelledby="profile-web" onClick={() => setCoachDefaults({ search: !coach.search })} />
         </div>
-      </section>
+      </div>
+      <div className="tl-group-note">{aiEnabled() ? 'Each chat can change these for itself. Saved on this device.' : 'In-app answers aren’t connected on this site yet; the coach copies your question with your data instead.'}</div>
 
-      <div className="section-label">Rest timer</div>
-      <section className="card">
-        <div className="seg sm">
-          {[60, 90, 120, 180, 240].map(s => <button key={s} aria-pressed={restDefault === s} onClick={() => setRestDefault(s)}>{s < 120 ? `${s}s` : `${s / 60}m`}</button>)}
-        </div>
-        <div className="tiny muted" style={{ marginTop: 6 }}>Starts automatically when you complete a set.</div>
-      </section>
-
-      <div className="section-label">Your data</div>
-      <div className="group">
-        <button className="list-row" onClick={exportData}><Icon name="download" /><div className="grow"><div className="t">Export workouts</div><div className="s">wout-workouts.json · {state.history.length} workouts</div></div></button>
-        <button className="list-row" onClick={() => file.current?.click()}><Icon name="upload" /><div className="grow"><div className="t">Import workouts</div><div className="s">Replace with a Wout export</div></div></button>
+      <div className="tl-group-label">Your data</div>
+      <div className="tl-group">
+        <button className="tl-row" onClick={exportData}>
+          <span className="tl-row-icon"><Icon name="download" size={20} /></span><span className="grow t">Export workouts</span><span className="v sm">{state.history.length} workout{state.history.length === 1 ? '' : 's'}</span>
+        </button>
+        <button className="tl-row" onClick={() => file.current?.click()}>
+          <span className="tl-row-icon"><Icon name="upload" size={20} /></span><span className="grow t">Import workouts</span><span className="v sm">Replace with a Wout export</span>
+        </button>
         {api.canResetPassword && (
-          <button className="list-row" onClick={async () => { try { await api.resetPassword(user.email); toast(`Password reset link sent to ${user.email}`); } catch (e) { toast((e as Error).message); } }}>
-            <Icon name="edit" /><div className="grow"><div className="t">Change password</div><div className="s">Email me a reset link</div></div>
+          <button className="tl-row" onClick={async () => { try { await api.resetPassword(user.email); toast(`Password reset link sent to ${user.email}`); } catch (e) { toast((e as Error).message); } }}>
+            <span className="tl-row-icon"><Icon name="lock" size={20} /></span><span className="grow t">Change password</span><span className="v sm">Email a link</span>
           </button>
         )}
-        <button className="list-row" onClick={signOut} style={{ color: 'var(--error)' }}><Icon name="logout" /><div className="grow t">Sign out</div></button>
+      </div>
+
+      <div className="tl-group">
+        <button className="tl-row danger" onClick={signOut}><span className="tl-row-icon"><Icon name="logout" size={20} /></span><span className="grow t">Sign out</span></button>
       </div>
       <input ref={file} type="file" accept="application/json,.json" hidden onChange={e => { const f = e.target.files?.[0]; if (f) void importData(f); e.target.value = ''; }} />
-      <p className="tiny muted" style={{ padding: '0 4px' }}>Exercise standards: Strength Level community data. Body diagrams: MuscleMap (MIT).</p>
-    </>
+      <p className="tl-group-note">Exercise standards: Strength Level community data. Body diagrams: MuscleMap (MIT).</p>
+
+      {picker === 'weight' && (
+        <Sheet title="Bodyweight" onClose={closePicker}>
+          <div className="profile-weight">
+            <NumberInput key={unit} className="input" value={Math.round(bwToDisplay(weight) * 10) / 10} onCommit={n => setWeight(bwFromDisplay(n))} label={`Bodyweight in ${unit === 'kg' ? 'kilograms' : 'pounds'}`} max={unit === 'kg' ? 680 : 1500} />
+            <UnitSwitch />
+          </div>
+          <div className="tiny muted">Current: {bw ? fmtBw(bw) : 'not set'}. Used for strength levels and bodyweight goals.</div>
+          <div className="tl-sheet-foot">
+            <a className="btn ghost" href="#/progress/weight" onClick={closePicker}>See weight trend</a>
+            <button className="btn primary lg" disabled={!weight} onClick={() => { if (update(s => logBodyweight(s, weight))) { toast('Bodyweight logged'); closePicker(); } }}>Log bodyweight</button>
+          </div>
+        </Sheet>
+      )}
+      {picker === 'rest' && (
+        <Sheet title="Rest timer" onClose={closePicker}>
+          <div className="tl-list" role="radiogroup" aria-label="Rest timer">
+            {REST_OPTIONS.map(s => (
+              <button key={s} role="radio" aria-checked={restDefault === s} className="tl-opt" onClick={() => { setRestDefault(s); closePicker(); }}>
+                <span className="grow t">{restLabel(s)}</span><span className="tl-radio" aria-hidden="true" />
+              </button>
+            ))}
+          </div>
+          <div className="tiny muted">Starts automatically when you complete a set.</div>
+        </Sheet>
+      )}
+      {picker === 'model' && (
+        <Sheet title="Model for new chats" onClose={closePicker}>
+          <CoachModelList label="AI coach model" value={coach.model} onPick={model => { setCoachDefaults({ model }); closePicker(); }} />
+          <div className="tiny muted">Prices per million tokens (in / out). Also used to read imported notes.</div>
+        </Sheet>
+      )}
+      {picker === 'history' && (
+        <Sheet title="History it sees" onClose={closePicker}>
+          <div className="tl-list" role="radiogroup" aria-label="History the coach sees">
+            {HISTORY_WINDOWS.map(w => (
+              <button key={w.id} role="radio" aria-checked={coach.history === w.id} className="tl-opt" onClick={() => { setCoachDefaults({ history: w.id }); closePicker(); }}>
+                <span className="grow t">{w.label === 'All' ? 'All history' : `Last ${w.label}`}</span><span className="tl-radio" aria-hidden="true" />
+              </button>
+            ))}
+          </div>
+          <div className="tiny muted">Longer history gives fuller answers and costs a bit more per question.</div>
+        </Sheet>
+      )}
+    </div>
   );
 }

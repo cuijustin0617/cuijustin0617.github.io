@@ -4,10 +4,10 @@ let failures = 0;
 const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) failures++; };
 async function setup(b, opts = {}) {
   const ctx = await b.newContext({ viewport: { width: opts.width ?? 390, height: 844 }, deviceScaleFactor: 1, timezoneId: 'America/New_York', colorScheme: opts.dark ? 'dark' : 'light', permissions: ['clipboard-read', 'clipboard-write'] });
-  await ctx.addInitScript(s => { try { if (s) localStorage.setItem('wout-style', s); } catch {} }, opts.style ?? '');
+  await ctx.addInitScript(s => { try { if (s) localStorage.setItem('wout-theme', s === 'bento' ? 'violet' : s); } catch {} }, opts.style ?? '');
   const p = await ctx.newPage(); p.errs = []; p.on('pageerror', e => p.errs.push(String(e)));
   await p.goto(BASE + '/wout/');
-  await p.getByRole('tab', { name: 'Create account' }).click();
+  await p.getByRole('button', { name: 'Create an account' }).click();
   await p.fill('#name', 'Sam Lee'); await p.fill('#email', 't' + Date.now() + Math.random() + '@x.com'); await p.fill('#password', 'longenough1');
   await p.getByRole('button', { name: 'Create account' }).last().click();
   await p.setInputFiles('input[aria-label="Import wout-workouts.json"]', DATA);
@@ -79,7 +79,7 @@ async function logWorkout(p, weight, reps) {
   const liftCard = p.locator('.goal-group').filter({ hasText: 'Bench Press' }).first();
   await liftCard.locator('.goal-row-target').first().click();
   const d = p.getByRole('dialog');
-  await d.getByRole('button', { name: '× 8' }).click();
+  await d.getByRole('button', { name: '8 reps' }).click();
   await d.getByRole('button', { name: '4 wk' }).click();
   for (let i = 0; i < 12; i++) await d.getByRole('button', { name: 'Raise target' }).click();
   const hard = await d.locator('.goal-meter strong').innerText();
@@ -90,7 +90,9 @@ async function logWorkout(p, weight, reps) {
   ok(await p.getByRole('dialog').count() === 0, 'save closes the sheet');
   ok((await p.locator('.goal-group').allInnerTexts()).some(t => /Bench Press[\s\S]*× 8/.test(t)), 'saved goal shows × 8');
   // Ended goal: Set this goal
-  const endedCount = async () => { const t = await p.locator('.section-label', { hasText: /goals ended/i }).count() ? await p.locator('.section-label', { hasText: /goals ended/i }).innerText() : ''; const m = /(\d+) goals ended/i.exec(t); return m ? Number(m[1]) : await p.locator('.goal-recap').count(); };
+  const endedCount = async () => { const t = await p.locator('.goal-ended-title').count() ? await p.locator('.goal-ended-title').innerText() : ''; const m = /(\d+) goals? wrapped up/i.exec(t); return m ? Number(m[1]) : 0; };
+  const openReview = async () => { const r = p.getByRole('button', { name: 'Review', exact: true }); if (await r.count()) { await r.first().click(); await p.waitForTimeout(200); } };
+  await openReview();
   const firstRecapTitle = await p.locator('.goal-recap .goal-recap-title').first().innerText();
   const e0 = await endedCount();
   await p.getByRole('button', { name: 'Set this goal' }).first().click(); await p.waitForTimeout(400);
@@ -98,8 +100,8 @@ async function logWorkout(p, weight, reps) {
   ok(e1 === e0 - 1, `"Set this goal" clears that ended goal (${e0} → ${e1}, was "${firstRecapTitle}")`);
   ok((p.errs.length === 0), 'no errors after setting suggested goal');
   // Fill all 3 dates, then one-tap add must still work by reusing an existing date
-  const ideas = await p.getByRole('button', { name: '+ Add' }).count();
-  if (ideas) { const g0 = (await p.locator('.goal-row').count()); await p.getByRole('button', { name: '+ Add' }).first().click(); await p.waitForTimeout(400); ok(await p.locator('.goal-row').count() === g0 + 1, '+ Add suggestion works even when goal dates are limited'); }
+  const ideas = await p.getByRole('button', { name: /^Add goal/ }).count();
+  if (ideas) { const g0 = (await p.locator('.goal-row').count()); await p.getByRole('button', { name: /^Add goal/ }).first().click(); await p.waitForTimeout(400); ok(await p.locator('.goal-row').count() === g0 + 1, '+ Add suggestion works even when goal dates are limited'); }
   // Remove a goal via sheet
   const n0 = await p.locator('.goal-row').count();
   await p.locator('.goal-row').last().locator('.goal-row-target').click();

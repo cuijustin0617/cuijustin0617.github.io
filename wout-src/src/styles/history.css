@@ -1,0 +1,165 @@
+/* history screens — polished redesign (History, Workout detail, Recap header, Progress › Weight, Log weight sheet) */
+
+/* ---------- Local tokens ---------- */
+:root {
+  --hist-hair: var(--outline-2);
+  --hist-day: #f0956a; --hist-day-ink: #3d1a05;            /* calendar: day with a workout */
+  --hist-rec-ink: var(--tertiary-c);                       /* text on a records day (--tertiary fill) */
+  --hist-pill-ink: color-mix(in srgb, var(--primary) 78%, var(--ink));
+  --wt-field: var(--surface);
+  --wt-good: var(--good); --wt-good-c: var(--good-c);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]):not([data-style="bento"]) {
+    --hist-day: color-mix(in srgb, var(--tertiary) 62%, var(--tertiary-c)); --hist-day-ink: #1d0b04;
+    --hist-pill-ink: var(--primary);
+    --wt-good: #8fdcae; --wt-good-c: color-mix(in srgb, #22a06b 26%, var(--surface-hi));
+  }
+}
+:root[data-style="bento"] {
+  --hist-hair: var(--hair-b);
+  --hist-day: #f59e6b; --hist-day-ink: #3d1a05;
+  --hist-rec-ink: #ffffff;
+  --hist-pill-ink: var(--accent-ink);
+  --wt-field: var(--page-b);
+  --wt-good-c: var(--tile-mint);
+}
+:root[data-style="bento"][data-palette="glacier"] { --hist-day: #2a9fb8; --hist-day-ink: #0b3641; }
+
+/* ---------- Grouped list: rows with hairlines inside one card ---------- */
+.group.hist-group { gap: 0; background: var(--surface); border-radius: 24px; padding: 0 14px; }
+.group.hist-group > * { background: none; border-radius: 0; }
+.group.hist-group > * + * { border-top: 1px solid var(--hist-hair); }
+
+/* ---------- History: last-4-weeks calendar ---------- */
+.hist-cal { background: var(--tertiary-c); color: var(--ink); border-radius: var(--radius-xl); padding: 16px; }
+.hist-cal-head { display: flex; align-items: flex-start; gap: 6px; }
+.hist-cal-k { font-size: 13px; font-weight: 700; color: var(--tertiary); }
+.hist-cal-v { font-size: 28px; line-height: 34px; font-weight: 800; letter-spacing: -0.02em; }
+.hist-cal-s { font-size: 13px; font-weight: 600; color: var(--on-tertiary-c); }
+.hist-cal-nav { width: 36px; height: 36px; border-radius: 18px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; background: var(--surface); color: var(--ink); }
+.hist-cal-nav:disabled { background: color-mix(in srgb, var(--surface) 50%, transparent); opacity: 0.55; }
+.hist-cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; margin-top: 6px; text-align: center; font-size: 12px; }
+.hist-cal-grid.hist-cal-wd { margin-top: 14px; font-size: 11px; font-weight: 700; color: var(--on-tertiary-c); }
+.hist-day { height: 34px; min-width: 0; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden;
+  background: color-mix(in srgb, var(--surface-hi) 55%, transparent); color: var(--on-tertiary-c); }
+.hist-day.m { font-size: 10px; font-weight: 800; }
+.hist-day.on { background: var(--hist-day); color: var(--hist-day-ink); font-weight: 800; }
+.hist-day.rec { background: var(--tertiary); color: var(--hist-rec-ink); font-weight: 800; }
+.hist-day.today { box-shadow: inset 0 0 0 2px var(--ink); font-weight: 800; }
+.hist-day.today:not(.on):not(.rec) { background: var(--surface); color: var(--ink); }
+.hist-day.future { background: transparent; opacity: 0.6; }
+button.hist-day { transition: transform 0.12s; }
+button.hist-day:active { transform: scale(0.94); }
+.hist-cal-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 12px; font-size: 11px; font-weight: 700; color: var(--on-tertiary-c); }
+.hist-cal-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.hist-cal-legend i { width: 12px; height: 12px; border-radius: 4px; }
+.hist-cal-legend i.on { background: var(--hist-day); }
+.hist-cal-legend i.rec { background: var(--tertiary); }
+.hist-cal-legend i.today { background: var(--surface); box-shadow: inset 0 0 0 2px var(--ink); }
+
+/* ---------- History: month groups and workout rows ---------- */
+.hist-month { display: flex; flex-direction: column; gap: 8px; }
+.hist-month h2.section-label { font-size: 17px; }
+.list-row.hist-row { gap: 12px; padding: 12px 0; min-height: 0; }
+.hist-date { flex-shrink: 0; width: 44px; height: 48px; border-radius: 12px; background: var(--surface-hi); display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.hist-date span { font-size: 10px; font-weight: 800; letter-spacing: 0.04em; color: var(--ink-3); }
+.hist-date b { font-size: 18px; line-height: 20px; font-weight: 800; }
+.hist-row .t, .hist-row .s { display: block; }
+.hist-row .s { font-size: 12px; font-weight: 500; color: var(--ink-3); }
+.hist-row > svg:last-child { color: var(--ink-3); flex-shrink: 0; }
+.hist-warn { display: block; margin-top: 2px; font-size: 12px; font-weight: 700; color: var(--tertiary); }
+
+/* Combined record pill (RecordBadges) */
+.rec-badges.rec-pill { display: inline-flex; flex-wrap: nowrap; align-items: center; gap: 7px; max-width: none; padding: 4px 8px; border-radius: 10px;
+  background: var(--surface-hi); color: var(--hist-pill-ink); font-size: 12px; font-weight: 800; }
+.rec-pill .rec-item { display: inline-flex; align-items: center; gap: 3px; }
+.rec-pill b { font-weight: 800; }
+
+/* ---------- Workout detail (#/history/<id>) ---------- */
+.hdet { display: flex; flex-direction: column; gap: 12px; }
+.hdet-head { display: flex; align-items: center; gap: 10px; padding: 0 2px; }
+.icon-btn.hdet-back { background: var(--surface); color: var(--ink); }
+.hdet-title { font-size: 22px; line-height: 28px; font-weight: 800; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.hdet-when { font-size: 13px; font-weight: 600; color: var(--ink-3); }
+.btn.hdet-edit { flex-shrink: 0; padding: 0 14px; background: var(--surface); color: var(--ink); }
+.hdet-pills { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 4px; }
+.hdet-pill { display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; border-radius: 12px; font-size: 12.5px; font-weight: 700; background: var(--surface-2); color: var(--ink-2); }
+.hdet-pill.rec { font-weight: 800; background: var(--primary-c); color: var(--hist-pill-ink); }
+.group.hist-group.hdet-card { padding: 2px 16px; }
+.list-row.hdet-ex { display: block; padding: 12px 0; min-height: 0; }
+.hdet-ex-name { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; font-size: 15px; font-weight: 800; }
+.hdet-set { display: flex; align-items: center; gap: 6px; min-height: 30px; font-size: 14px; font-weight: 600; }
+.hdet-set .n { width: 20px; flex-shrink: 0; font-weight: 800; color: var(--ink-3); }
+.hdet-set.off { opacity: 0.5; }
+.rec-badges.hdet-badge { display: inline-block; max-width: none; padding: 2px 7px; border-radius: 9px; font-size: 11.5px; font-weight: 800; white-space: nowrap;
+  background: var(--primary-c); color: var(--hist-pill-ink); }
+.hdet-note { display: flex; align-items: flex-start; gap: 10px; padding: 12px 16px; border-radius: 20px; background: var(--surface); color: var(--ink-3); }
+.hdet-note > svg { flex-shrink: 0; margin-top: 1px; }
+.hdet .hdet-note .history-note.hdet-note-text { flex: 1; min-width: 0; margin: 0; padding: 0; background: none; font-size: 14px; font-weight: 500; line-height: 20px; color: var(--ink-2); }
+.hdet-actions { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; margin-top: 6px; }
+.hdet-actions .btn, .recap-actions .btn, .wt-sheet-actions .btn { height: 52px; border-radius: 26px; padding: 0 20px; font-size: 15px; }
+.btn.hdet-delete { align-self: flex-start; padding: 0 8px; background: transparent; color: var(--error); }
+
+/* ---------- Recap header + actions (deck and cards unchanged) ---------- */
+.recap-head { padding: 0 20px; display: flex; flex-direction: column; gap: 2px; }
+.recap-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.recap-kicker { font-size: 13px; font-weight: 700; color: var(--ink-3); }
+.icon-btn.recap-close { background: var(--surface); color: var(--ink); }
+.recap-head .title.recap-title { font-size: 30px; line-height: 36px; font-weight: 800; letter-spacing: -0.02em; margin-top: -4px; }
+.recap-sub { font-size: 14px; font-weight: 500; color: var(--ink-2); }
+.recap-actions { justify-content: center; padding: 0 20px; }
+
+/* ---------- Progress › Weight ---------- */
+.card.wt-hero { display: flex; flex-direction: column; gap: 2px; padding: 18px 18px 14px; border-radius: var(--radius-xl); background: var(--surface); }
+.wt-hero-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.wt-k { font-size: 13px; font-weight: 700; color: var(--ink-3); }
+.wt-hero-num { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; margin-bottom: 6px; }
+.wt-big { font-size: 48px; line-height: 56px; font-weight: 800; letter-spacing: -0.03em; }
+.wt-big small { font-size: 18px; font-weight: 700; letter-spacing: 0; color: var(--ink-3); }
+.wt-change { padding: 4px 8px; border-radius: 10px; font-size: 12px; font-weight: 800; white-space: nowrap; background: var(--wt-good-c); color: var(--wt-good); }
+.wt-hero-foot { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.wt-range { display: flex; gap: 2px; }
+.wt-range > button { height: 30px; padding: 0 11px; border-radius: 15px; font-size: 13px; font-weight: 700; color: var(--ink-2); }
+.wt-range > button[aria-checked="true"] { background: var(--cta); color: var(--on-cta); }
+.wt-hero-foot .unit-switch { width: 84px; }
+.wt-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.wt-tile { min-width: 0; padding: 12px; border-radius: 20px; }
+.wt-tile .k { font-size: 12px; font-weight: 700; opacity: 0.85; }
+.wt-tile .k:last-child { font-size: 11px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wt-tile .v { font-size: 20px; line-height: 26px; font-weight: 800; }
+.wt-tile.a { background: var(--primary-c); color: var(--on-primary-c); }
+.wt-tile.b { background: var(--secondary-c); color: var(--on-secondary-c); }
+.wt-tile.c { background: var(--wt-good-c); color: var(--ink); }
+:root[data-style="bento"] .wt-tile.a { background: var(--tile-lilac); color: var(--ink); } :root[data-style="bento"] .wt-tile.a .k { color: var(--lilac-ink); opacity: 1; }
+:root[data-style="bento"] .wt-tile.b { background: var(--tile-sky); color: var(--ink); } :root[data-style="bento"] .wt-tile.b .k { color: var(--sky-ink); opacity: 1; }
+:root[data-style="bento"] .wt-tile.c { background: var(--tile-mint); color: var(--ink); } :root[data-style="bento"] .wt-tile.c .k { color: var(--mint-ink); opacity: 1; }
+.wt-entries { display: flex; flex-direction: column; gap: 8px; }
+.wt-entries h2.section-label { font-size: 17px; }
+.wt-more { font-size: 14px; font-weight: 700; color: var(--primary); }
+:root[data-style="bento"] .wt-more { color: var(--accent-ink); }
+.list-row.wt-entry { min-height: 56px; padding: 8px 0; gap: 10px; }
+.wt-entry .t, .wt-entry .s { display: block; }
+.wt-entry .s { font-size: 12px; font-weight: 500; color: var(--ink-3); }
+.wt-delta { font-size: 13px; font-weight: 700; color: var(--ink-3); }
+.wt-delta.up { color: var(--wt-good); }
+.wt-entry > svg { color: var(--ink-3); flex-shrink: 0; }
+
+/* ---------- Log weight sheet ---------- */
+.wt-sheet { display: flex; flex-direction: column; gap: 14px; }
+.wt-sheet .unit-switch { align-self: center; }
+.wt-dial { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 4px; }
+.wt-step { width: 52px; height: 52px; border-radius: 26px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; background: var(--wt-field); color: var(--ink); }
+.wt-step:active { border-radius: 16px; }
+.wt-value { flex: 0 1 200px; min-width: 0; text-align: center; }
+.wt-input { width: 100%; border: 0; padding: 0; background: transparent; color: var(--ink); text-align: center; outline: none; border-radius: 12px;
+  font-family: inherit; font-size: clamp(44px, 14vw, 60px); line-height: 66px; font-weight: 800; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
+.wt-input:focus-visible { box-shadow: inset 0 -3px 0 var(--primary); }
+.wt-value-sub { font-size: 13px; font-weight: 600; color: var(--ink-3); }
+.wt-chips { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px; }
+.wt-chip { height: 34px; padding: 0 14px; border-radius: 17px; font-size: 13px; font-weight: 700; white-space: nowrap; background: var(--wt-field); color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--hist-hair); }
+.wt-when { position: relative; display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 16px; border-radius: 16px; background: var(--wt-field); color: var(--ink-3); cursor: pointer; }
+.wt-when > span { font-size: 15px; font-weight: 700; color: var(--ink); }
+.wt-when input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; padding: 0; }
+.wt-when:focus-within { outline: 2.5px solid var(--primary); outline-offset: 2px; }
+.wt-sheet-actions { display: flex; justify-content: center; gap: 10px; margin-top: 6px; }

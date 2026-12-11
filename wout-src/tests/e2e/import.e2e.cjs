@@ -9,10 +9,10 @@ const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')
 (async () => {
   const b = await chromium.launch();
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, timezoneId: 'America/New_York' });
-  await ctx.addInitScript(s => { try { if (s) localStorage.setItem('wout-style', s); } catch {} }, STYLE ?? '');
+  await ctx.addInitScript(s => { try { if (s) localStorage.setItem('wout-theme', s === 'bento' ? 'violet' : s); } catch {} }, STYLE ?? '');
   const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(String(e)));
   await p.goto(BASE + '/wout/');
-  await p.getByRole('tab', { name: 'Create account' }).click();
+  await p.getByRole('button', { name: 'Create an account' }).click();
   await p.fill('#name', 'Sam Lee'); await p.fill('#email', 'i' + Date.now() + '@x.com'); await p.fill('#password', 'longenough1');
   await p.getByRole('button', { name: 'Create account' }).last().click();
   await p.setInputFiles('input[aria-label="Import wout-workouts.json"]', DATA);
@@ -81,7 +81,7 @@ const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')
   ok(await drafts.count() === 2, 'two workouts proposed');
   const push = await drafts.first().innerText();
   ok(/Dumbbell Bench Press/.test(push) && /15×6 ×3, 12\.5×6/.test(push), 'sets merged and summarized: ' + push.split('\n').slice(1, 3).join(' | '));
-  ok(/Not matched: single arm guy 5/.test(push), 'unknown exercise kept aside, not guessed');
+  ok(/single arm guy 5/.test(push) && /Unmatched/.test(push), 'unknown exercise kept aside, not guessed');
   const pull = await drafts.nth(1).innerText();
   ok(/Assisted Pull Ups/.test(pull) && /40×5 ×3/.test(pull) && /Today/.test(pull), 'assistance positive, reps rounded, future date refused');
   ok(/Assumed 15s are 15 lb dumbbells/.test(await review.innerText()), 'assumptions listed');

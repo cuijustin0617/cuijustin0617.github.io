@@ -7,10 +7,10 @@ const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) failure
 (async () => {
   const b = await chromium.launch();
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, timezoneId: 'America/New_York', colorScheme: SCHEME || 'light', permissions: ['clipboard-read', 'clipboard-write'] });
-  await ctx.addInitScript(s => { try { if (s) localStorage.setItem('wout-style', s); } catch {} }, STYLE ?? '');
+  await ctx.addInitScript(s => { try { if (s) localStorage.setItem('wout-theme', s === 'bento' ? 'violet' : s); } catch {} }, STYLE ?? '');
   const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(String(e)));
   await p.goto(BASE + '/wout/');
-  await p.getByRole('tab', { name: 'Create account' }).click();
+  await p.getByRole('button', { name: 'Create an account' }).click();
   const email = 'c' + Date.now() + '@x.com';
   await p.fill('#name', 'Sam Lee'); await p.fill('#email', email); await p.fill('#password', 'longenough1');
   await p.getByRole('button', { name: 'Create account' }).last().click();
@@ -30,7 +30,7 @@ const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) failure
   const coach = p.getByRole('dialog', { name: 'AI coach' });
   await coach.waitFor();
   ok(await coach.locator('.coach-suggest button').count() >= 3, 'empty chat shows suggested questions');
-  ok(/Opus 5\.5 · 1 month · Web/.test(await coach.locator('.coach-model').innerText()), 'header shows model, history window and web search');
+  ok((await coach.locator('.coach-chip').allInnerTexts()).map(t => t.replace(/[▾✦\s]+/g, ' ').trim()).join(' | ') === 'Opus 5.5 | 1 month | Web', 'header chips show model, history window and web search: ' + (await coach.locator('.coach-chip').allInnerTexts()).join(' | '));
   await p.screenshot({ path: `${OUT}/coach-empty-${STYLE || 'expr'}-${SCHEME || 'light'}.png` });
 
   // First question via suggestion → Markdown answer
@@ -67,17 +67,19 @@ const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) failure
   ok(/Short answer/.test(clip) && !clip.includes('**'), 'copy gives clean text');
 
   // Model picker in the header → next request uses it, Profile reflects it
-  await coach.locator('.coach-model').click();
+  await coach.locator('.coach-chip').first().click();
   const settings = coach.getByRole('radiogroup', { name: 'History the coach sees' });
   ok(await settings.getByRole('radio', { name: '1 month' }).getAttribute('aria-checked') === 'true', 'settings: 1 month is the default window');
-  const est1 = await coach.locator('.coach-panel .tiny').first().innerText();
+  const est1 = await coach.locator('.coach-count').innerText();
   await settings.getByRole('radio', { name: 'All' }).click();
-  const estAll = await coach.locator('.coach-panel .tiny').first().innerText();
+  const estAll = await coach.locator('.coach-count').innerText();
   const n = t => Number((t.match(/^(\d+) workout/) ?? [])[1]);
   ok(n(estAll) === 10 && n(est1) < 10, `settings: window changes workouts sent (1 month ${n(est1)}, all ${n(estAll)})`);
   await coach.getByRole('switch', { name: 'Web search' }).click();
   await p.screenshot({ path: `${OUT}/coach-settings-${STYLE || 'expr'}-${SCHEME || 'light'}.png` });
   await coach.getByRole('radio', { name: /Claude Haiku 5\.5/ }).click();
+  await coach.getByRole('button', { name: 'Done' }).click();
+  ok(await coach.locator('.coach-chip.edited, .coach-chips .edited, .coach-edited').count() > 0, 'chat settings marked as edited');
   await coach.getByLabel('Message the coach').fill('Quick check');
   await coach.getByRole('button', { name: 'Send' }).click();
   await p.waitForFunction(() => document.querySelectorAll('.msg.ai .md').length === 3);
@@ -97,12 +99,13 @@ const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) failure
   await p.keyboard.press('Escape'); await p.waitForTimeout(150);
   await p.reload(); await p.waitForTimeout(500);
   await p.locator('.fab').click(); await coach.waitFor();
-  ok(/Haiku 5\.5 · All$/.test((await coach.locator('.coach-model').innerText()).trim()), 'settings persist across reload');
+  ok(/Opus 5\.5/.test((await coach.locator('.coach-chip').allInnerTexts()).join(' ')), 'a new chat starts from the defaults');
   await coach.getByRole('button', { name: 'Past chats' }).click();
   const rows = coach.locator('.coach-chat-row');
   ok(await rows.count() === 1 && /4 questions/.test(await rows.first().innerText()), 'past chat listed with its question count');
   await p.screenshot({ path: `${OUT}/coach-chats-${STYLE || 'expr'}-${SCHEME || 'light'}.png` });
   await rows.first().locator('button.grow').click();
+  ok(/Haiku 5\.5[\s\S]*All[\s\S]*No web/.test((await coach.locator('.coach-chip').allInnerTexts()).join(' | ')), 'reopened chat restores its own settings: ' + (await coach.locator('.coach-chip').allInnerTexts()).join(' | '));
   ok(await coach.locator('.msg.user').count() === 4 && await coach.locator('.msg.ai').count() === 3, 'reopened chat shows every message');
   ok(await coach.locator('.msg.ai').first().locator('.sources a').count() === 1, 'saved sources come back');
   const before = (await (await p.request.get(BASE + '/__ai')).json()).length;
@@ -124,21 +127,25 @@ const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) failure
   await rows.first().getByRole('button', { name: /^Delete chat:/ }).click();
   ok(await rows.count() === 1, 'delete removes one chat');
   p.once('dialog', d => d.accept());
-  await coach.getByRole('button', { name: 'Delete all chats' }).click();
+  await coach.getByRole('button', { name: 'Clear all' }).click();
   ok(await rows.count() === 0 && /No saved chats yet/.test(await coach.locator('.coach-chats').innerText()), 'delete all clears the list');
   await p.keyboard.press('Escape'); await p.waitForTimeout(100);
   await p.keyboard.press('Escape'); await p.waitForTimeout(150);
   ok(await p.getByRole('dialog', { name: 'AI coach' }).count() === 0, 'Escape closes the panel, then the coach');
   await p.setViewportSize({ width: 390, height: 844 });
 
-  // Profile model list
+  // Profile: defaults for new chats (a per-chat change above didn't touch them)
   await p.goto(BASE + '/wout/#/profile'); await p.waitForTimeout(250);
-  ok(await p.getByRole('radio', { name: /Claude Haiku 5\.5/ }).getAttribute('aria-checked') === 'true', 'Profile shows the chosen model');
-  await p.getByRole('radio', { name: /Claude Opus 5\.5/ }).click();
+  await p.getByRole('button', { name: /^Model/ }).click();
+  ok(await p.getByRole('radio', { name: /Claude Opus 5\.5/ }).getAttribute('aria-checked') === 'true', 'per-chat change left the default model alone');
+  await p.getByRole('radio', { name: /Claude Sonnet 5\.5/ }).click(); await p.waitForTimeout(200);
   await p.reload(); await p.waitForTimeout(400);
-  ok(await p.getByRole('radio', { name: /Claude Opus 5\.5/ }).getAttribute('aria-checked') === 'true', 'model choice persists');
-  await p.getByRole('radio', { name: /Claude Opus 5\.5/ }).scrollIntoViewIfNeeded();
+  await p.getByRole('button', { name: /^Model/ }).click();
+  ok(await p.getByRole('radio', { name: /Claude Sonnet 5\.5/ }).getAttribute('aria-checked') === 'true', 'default model choice persists');
   await p.screenshot({ path: `${OUT}/coach-profile-${STYLE || 'expr'}-${SCHEME || 'light'}.png` });
+  await p.keyboard.press('Escape'); await p.waitForTimeout(200);
+  await p.locator('.fab').click(); await coach.waitFor();
+  ok(/Sonnet 5\.5/.test((await coach.locator('.coach-chip').allInnerTexts()).join(' ')), 'a new chat uses the new default');
 
   ok(errs.length === 0, 'no page errors ' + errs.join(' | '));
   await b.close();

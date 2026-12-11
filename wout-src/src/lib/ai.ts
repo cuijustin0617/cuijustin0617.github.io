@@ -1,6 +1,6 @@
-import { useSyncExternalStore } from 'react';
 import type { ChatMessage } from '../../shared/ai-context.ts';
-import { DEFAULT_AI_MODEL, isAiModel, type AiModelId } from '../../shared/ai-models.ts';
+import type { AiModelId } from '../../shared/ai-models.ts';
+import { getCoachDefaults, setCoachDefaults, useCoachDefaults } from './coach-store.ts';
 import { ApiError, api } from './api.ts';
 
 /**
@@ -21,19 +21,11 @@ function endpointUrl(): string | null {
 
 export const aiEnabled = () => endpointUrl() !== null;
 
-// ---- Model preference (per device)
-const MODEL_KEY = 'wout-ai-model';
-const listeners = new Set<() => void>();
-export function getAiModel(): AiModelId {
-  try { const v = localStorage.getItem(MODEL_KEY); return isAiModel(v) ? v : DEFAULT_AI_MODEL; } catch { return DEFAULT_AI_MODEL; }
-}
-export function setAiModel(id: AiModelId) {
-  try { localStorage.setItem(MODEL_KEY, id); } catch { /* ignore */ }
-  listeners.forEach(l => l());
-}
-export function useAiModel() {
-  return useSyncExternalStore(cb => { listeners.add(cb); return () => listeners.delete(cb); }, getAiModel, getAiModel);
-}
+// ---- Default model (per device). Each coach chat keeps its own model; these read/write the default
+// for new chats and for importing notes (see coach-store.ts).
+export const getAiModel = (): AiModelId => getCoachDefaults().model;
+export const setAiModel = (id: AiModelId) => setCoachDefaults({ model: id });
+export const useAiModel = (): AiModelId => useCoachDefaults().model;
 
 export type AiAnswer = { text: string; model: string; sources: { url: string; title: string }[]; searches: number };
 

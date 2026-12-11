@@ -47,12 +47,12 @@ export function RecapScreen({ sessionId, onClose = () => go('history') }: { sess
   return (
     <div className="recap">
       <div className="recap-head">
-        <div className="row" style={{ justifyContent: 'space-between' }}>
-          <div className="small muted" style={{ fontWeight: 700 }}>{dayLabel(sessionTime(session))} · workout saved</div>
-          <button className="icon-btn round sm" onClick={onClose} aria-label="Close"><Icon name="close" size={18} /></button>
+        <div className="recap-top">
+          <div className="recap-kicker">Workout saved · {dayLabel(sessionTime(session))}</div>
+          <button className="icon-btn round recap-close" onClick={onClose} aria-label="Close"><Icon name="close" size={20} /></button>
         </div>
-        <h1 className="title" style={{ fontSize: 28 }}>{records ? `${records} record${records === 1 ? '' : 's'} broken` : 'Nice work'}</h1>
-        <div className="small muted">{cards.length > 1 ? 'Swipe through your cards' : 'Your workout summary'}</div>
+        <h1 className="title recap-title">{records ? `${records} record${records === 1 ? '' : 's'} broken` : 'Nice work'}</h1>
+        <div className="recap-sub">{cards.length > 1 ? `Swipe through ${dayLabel(sessionTime(session)) === 'Today' ? 'today’s' : 'your'} cards` : 'Your workout summary'}</div>
       </div>
       <div className="recap-deck" ref={deck} onScroll={onScroll}>
         {cards.map((c, i) => <CardView key={c.id} card={c} index={i} total={cards.length} session={session} />)}
@@ -63,8 +63,8 @@ export function RecapScreen({ sessionId, onClose = () => go('history') }: { sess
         </div>
       )}
       <div className="recap-actions">
-        <button className="btn lg" style={{ background: 'var(--rc-card)', color: 'var(--ink)' }} onClick={share}><Icon name="upload" size={18} />Share card</button>
-        <button className="btn lg dark grow" onClick={onClose}>Done</button>
+        <button className="btn lg tonal" aria-label="Share card" onClick={share}><Icon name="share" size={18} />Share</button>
+        <button className="btn lg primary" onClick={onClose}>Done</button>
       </div>
     </div>
   );

@@ -78,45 +78,70 @@ export function GoalsTab() {
   };
   const add = (t: Target) => { try { const placed = placeTarget(state, byId, t); update(() => placed.state, placed.target.date === t.date ? 'Goal added' : `Goal added for ${dateLabel(placed.target.date)} (your 3 goal dates are in use)`); } catch (e) { toast((e as Error).message); } };
 
+  const [reviewOpen, setReviewOpen] = useState(false);
+  // Lead with the kindest story: a reached goal, then a lift that moved up, else the first.
+  const first = ended.find(x => x.a.reachedByEnd) ?? ended.find(x => x.t.kind === 'lift' && (x.a.change8w ?? 0) > 0) ?? ended[0];
+  const endedSummary = (() => {
+    if (!first) return '';
+    const { t, a } = first;
+    if (a.reachedByEnd) return `${title(t)} ${targetText(t)} reached`;
+    const share = t.kind === 'lift' && a.endValue !== null && a.targetValue ? ` · ${Math.round(Math.min(1, a.endValue / a.targetValue) * 100)}% of the way` : '';
+    if (t.kind === 'lift' && a.change8w !== null && a.change8w > 0) return `${title(t)} moved up ${lb(a.change8w, 0)} lb${share}`;
+    if (t.kind === 'bodyweight' && a.change8w) return `Bodyweight ${a.change8w > 0 ? '+' : '−'}${fmtBw(Math.abs(a.change8w))} · target ${targetText(t)}`;
+    return `${title(t)} ${targetText(t)}${share}`;
+  })();
+
   return (
     <>
-      {ended.length > 1 && (
-        <div className="section-label">{ended.length} goals ended <button className="btn sm ghost" style={{ height: 28 }} onClick={() => {
-          const entries = ended.map(({ t, a }) => ({ key: targetKey(t) + ':' + Date.now(), title: title(t), target: targetText(t), date: t.date, outcome: (a.reachedByEnd ? 'reached' : 'ended') as 'reached' | 'ended', detail: t.kind === 'lift' && a.endValue !== null && a.targetValue ? `Best ${lb(a.endValue, 0)} of ${lb(a.targetValue, 0)} lb est. 1RM` : '' }));
-          if (update(s0 => ended.reduce((acc, { t }) => removeTarget(acc, t), s0), 'Ended goals moved to history')) { entries.forEach(e => pushHistory(user.id, e)); setHistory(readHistory(user.id)); }
-        }}>Dismiss all</button></div>
+      {ended.length > 0 && (
+        <section className="goal-ended" aria-label="Ended goals">
+          <span className="goal-ended-icon"><Icon name={ended.some(x => x.a.reachedByEnd) ? 'trophy' : 'flag'} size={20} /></span>
+          <div className="grow">
+            <div className="goal-ended-title">{ended.length === 1 ? 'Goal wrapped up' : `${ended.length} goals wrapped up`}</div>
+            <div className="pg-meta ellipsis">{endedSummary}</div>
+          </div>
+          <button className="btn sm tonal" onClick={() => setReviewOpen(o => !o)} aria-expanded={reviewOpen}>{reviewOpen ? 'Hide' : 'Review'}</button>
+        </section>
       )}
-      {(showAllEnded ? ended : ended.slice(0, 2)).map(({ t, a }) => (
-        <section key={targetKey(t)} className={'goal-recap ' + (a.reachedByEnd ? 'reached' : '')}>
-          <div className="tiny" style={{ fontWeight: 800, color: 'var(--rc-accent)' }}>{a.reachedByEnd ? 'Goal reached' : 'Goal period ended'} · {dateLabel(t.date)}</div>
+      {reviewOpen && ended.length > 1 && (
+        <div className="goal-review-bar">
+          <span className="pg-meta">Set a next goal or move them to history</span>
+          <button className="pg-link" onClick={() => {
+            const entries = ended.map(({ t, a }) => ({ key: targetKey(t) + ':' + Date.now(), title: title(t), target: targetText(t), date: t.date, outcome: (a.reachedByEnd ? 'reached' : 'ended') as 'reached' | 'ended', detail: t.kind === 'lift' && a.endValue !== null && a.targetValue ? `Best ${lb(a.endValue, 0)} of ${lb(a.targetValue, 0)} lb est. 1RM` : '' }));
+            if (update(s0 => ended.reduce((acc, { t }) => removeTarget(acc, t), s0), 'Ended goals moved to history')) { entries.forEach(e => pushHistory(user.id, e)); setHistory(readHistory(user.id)); setReviewOpen(false); }
+          }}>Dismiss all</button>
+        </div>
+      )}
+      {reviewOpen && (showAllEnded ? ended : ended.slice(0, 2)).map(({ t, a }) => (
+        <section key={targetKey(t)} className={'goal-recap' + (a.reachedByEnd ? ' reached' : '')}>
+          <div className="goal-recap-kicker">{a.reachedByEnd ? 'Goal reached' : 'Goal period ended'} · {dateLabel(t.date)}</div>
           <div className="goal-recap-title">
             {a.reachedByEnd ? `${title(t)} ${targetText(t)} — done`
               : t.kind === 'lift' && a.change8w !== null && a.change8w > 0 ? `You moved ${title(t)} up ${lb(a.change8w, 0)} lb`
               : t.kind === 'bodyweight' && a.change8w ? `Bodyweight ${a.change8w > 0 ? '+' : '−'}${fmtBw(Math.abs(a.change8w))}` : `${title(t)} ${targetText(t)}`}
           </div>
-          <div className="small muted">
+          <div className="pg-meta">
             {t.kind === 'lift' && a.endValue !== null && a.targetValue
               ? `Best by ${dateLabel(t.date)}: ${lb(a.endValue, 0)} lb est. 1RM — ${Math.round(Math.min(1, a.endValue / a.targetValue) * 100)}% of ${lb(a.targetValue, 0)}${a.change8w !== null ? ` · ${a.change8w >= 0 ? '+' : '−'}${lb(Math.abs(a.change8w), 0)} lb in the 8 weeks before` : ''}.`
               : t.kind === 'bodyweight' && a.endValue !== null ? `${fmtBw(a.endValue)} on ${dateLabel(t.date)} · target ${targetText(t)}.` : 'No logs before the end date.'}
           </div>
           {a.suggestion && (
             <div className="goal-suggest">
-              <div className="tiny muted" style={{ fontWeight: 700 }}>{a.reachedByEnd ? 'Next step' : 'Keep the momentum'} — suggested goal</div>
+              <div className="pg-meta">{a.reachedByEnd ? 'Next step' : 'Keep the momentum'} · suggested goal</div>
               <div className="goal-suggest-big">{targetText(a.suggestion)} by {dateLabel(a.suggestion.date)}</div>
-              <div className="row" style={{ gap: 8, marginTop: 10 }}>
-                <button className="btn primary grow" onClick={() => replace(t, a, a.suggestion!)}>Set this goal</button>
-                <button className="btn tonal" onClick={() => setAdjusting({ target: a.suggestion!, original: t })}>Adjust</button>
+              <div className="goal-suggest-actions">
+                <button className="btn tonal sm" onClick={() => setAdjusting({ target: a.suggestion!, original: t })}>Adjust</button>
+                <button className="btn primary sm" onClick={() => replace(t, a, a.suggestion!)}>Set this goal</button>
               </div>
             </div>
           )}
-          <button className="btn sm ghost" style={{ alignSelf: 'center', marginTop: 6 }} onClick={() => archive(t, a)}>Dismiss · move to goal history</button>
+          <button className="pg-link goal-recap-dismiss" onClick={() => archive(t, a)}>Dismiss · move to goal history</button>
         </section>
       ))}
+      {reviewOpen && !showAllEnded && ended.length > 2 && <button className="pg-link" style={{ alignSelf: 'center' }} onClick={() => setShowAllEnded(true)}>Show {ended.length - 2} more ended goal{ended.length - 2 === 1 ? '' : 's'}</button>}
 
-      {!showAllEnded && ended.length > 2 && <button className="btn sm ghost" style={{ alignSelf: 'center' }} onClick={() => setShowAllEnded(true)}>Show {ended.length - 2} more ended goal{ended.length - 2 === 1 ? '' : 's'}</button>}
-      {ended.length > 0 && active.length > 0 && <div className="section-label">Active goals</div>}
       {active.length === 0 && ended.length === 0 && (
-        <div className="card empty"><strong>No goals yet</strong>Pick a suggestion below or set your own. Targets stay realistic as you train.</div>
+        <div className="pg-card empty"><strong>No goals yet</strong>Pick a suggestion below or set your own. Targets stay realistic as you train.</div>
       )}
       {groups.map(g => (
         <GoalGroupCard key={g.key} title={g.title} exerciseId={g.exerciseId} items={g.items}
@@ -131,24 +156,24 @@ export function GoalsTab() {
           }} />
       ))}
 
-      <div className="row" style={{ gap: 6 }}>
-        <button className="btn tonal" onClick={() => setPicking(true)}><Icon name="plus" size={16} stroke={2.6} />Lift goal</button>
-        <button className="btn tonal" onClick={() => {
+      <div className="goal-new">
+        <button className="btn sm tonal" onClick={() => setPicking(true)}><Icon name="plus" size={15} stroke={2.6} />Lift goal</button>
+        <button className="btn sm tonal" onClick={() => {
           const s = latestBodyweight(state) !== null ? suggestBodyweight(state, -1, localDate(now + 56 * DAY), now) : null;
           setAdjusting({ target: s ?? { kind: 'bodyweight', date: localDate(now + 56 * DAY), weight: 170 } });
-        }}><Icon name="plus" size={16} stroke={2.6} />Bodyweight goal</button>
+        }}><Icon name="plus" size={15} stroke={2.6} />Bodyweight goal</button>
       </div>
 
       {suggestions.length > 0 && (
         <>
-          <div className="section-label">Suggested from your trend</div>
+          <div className="section-label pg-head"><h2>Suggested from your trend</h2></div>
           {suggestions.map((s, i) => s.kind === 'lift' && (
             <section key={targetKey(s)} className={'goal-idea ' + (i ? 'c' : 'b')}>
               <div className="grow">
-                <div style={{ fontWeight: 800 }}>{name(s.exerciseId)} {targetText(s)} by {dateLabel(s.date)}</div>
-                <div className="tiny muted">Best now {analyzeTarget(state, byId, s, now).currentLabel} · realistic at your recent pace</div>
+                <div className="goal-idea-title">{name(s.exerciseId)} {targetText(s)} by {dateLabel(s.date)}</div>
+                <div className="goal-idea-sub">Best now {analyzeTarget(state, byId, s, now).currentLabel} · realistic at your pace</div>
               </div>
-              <button className="btn sm" style={{ background: 'var(--rc-card)' }} onClick={() => add(s)}>+ Add</button>
+              <button className="goal-idea-add" onClick={() => add(s)} aria-label={`Add goal: ${name(s.exerciseId)} ${targetText(s)} by ${dateLabel(s.date)}`}>Add</button>
             </section>
           ))}
         </>
@@ -157,15 +182,15 @@ export function GoalsTab() {
       <GoalCharts skip={new Set(groups.map(g => g.exerciseId ?? 'bodyweight'))} />
 
       {history.length > 0 && (
-        <section className="card">
-          <button className="row" style={{ width: '100%', justifyContent: 'space-between', minHeight: 36 }} onClick={() => setHistoryOpen(o => !o)} aria-expanded={historyOpen}>
-            <span style={{ fontWeight: 700 }}>Goal history</span>
-            <span className="small muted">{history.length} past goal{history.length === 1 ? '' : 's'} <Icon name={historyOpen ? 'chevronDown' : 'chevronRight'} size={14} /></span>
+        <section className="pg-list">
+          <button className="pg-row" onClick={() => setHistoryOpen(o => !o)} aria-expanded={historyOpen}>
+            <span className="grow pg-row-t">Goal history</span>
+            <span className="pg-meta">{history.length} past goal{history.length === 1 ? '' : 's'}</span>
+            <Icon name={historyOpen ? 'chevronDown' : 'chevronRight'} size={16} />
           </button>
           {historyOpen && history.map(h => (
-            <div key={h.key} className="row small" style={{ justifyContent: 'space-between', padding: '6px 0', borderTop: '1px solid var(--outline-2)' }}>
-              <span>{h.outcome === 'reached' ? '✓ ' : ''}{h.title} {h.target} · {dateLabel(h.date)}</span>
-              <span className="muted">{h.detail}</span>
+            <div key={h.key} className="pg-row goal-history-row">
+              <span className="grow"><span className="pg-row-t">{h.outcome === 'reached' ? '✓ ' : ''}{h.title} {h.target}</span><span className="pg-row-s">{dateLabel(h.date)}{h.detail ? ' · ' + h.detail : ''}</span></span>
             </div>
           ))}
         </section>
@@ -182,7 +207,11 @@ export function GoalsTab() {
   );
 }
 
-/** Adjust a goal: target, reps, date, with a live realism meter and "Suggest for me". */
+const WEEK_CHOICES = [4, 8, 12];
+const REALISM_POS: Record<Realism, number> = { reached: 4, easy: 12.5, realistic: 37.5, stretch: 62.5, unlikely: 87.5 };
+const REALISM_STEPS = [['easy', 'Easy'], ['realistic', 'Realistic'], ['stretch', 'Stretch'], ['unlikely', 'Unlikely']] as const;
+
+/** Adjust a goal: target stepper, reps, date chips, a live realism meter, Suggest and Save. */
 function AdjustSheet({ initial, original, onClose }: { initial: Target; original?: Target; onClose: () => void }) {
   const { state, update, toast } = useWout();
   const unit = useBwUnit();
@@ -192,7 +221,8 @@ function AdjustSheet({ initial, original, onClose }: { initial: Target; original
   const a = analyzeTarget(state, byId, t, now);
   const isLift = t.kind === 'lift';
   const weeksFromNow = (w: number) => localDate(now + w * 7 * DAY);
-  const choice = [4, 8, 12].find(w => weeksFromNow(w) === t.date);
+  const choice = WEEK_CHOICES.find(w => weeksFromNow(w) === t.date);
+  const [pickDate, setPickDate] = useState(choice === undefined);
   const suggest = () => {
     const s = isLift ? suggestLift(state, byId, (t as { exerciseId: string }).exerciseId, (t as { reps: GoalReps }).reps, t.date, now) : suggestBodyweight(state, a.direction, t.date, now);
     if (s) setT(s); else toast('Log this lift a couple of times first.');
@@ -201,46 +231,63 @@ function AdjustSheet({ initial, original, onClose }: { initial: Target; original
     try { const next = upsertTarget(state, t, original); if (update(() => next, original ? 'Goal updated' : 'Goal added')) onClose(); }
     catch (e) { toast((e as Error).message); }
   };
-  const position = { reached: 4, easy: 20, realistic: 42, stretch: 68, unlikely: 90 }[a.category];
-  const realismText = { reached: 'Already there', easy: 'Easy', realistic: 'Realistic', stretch: 'Stretch', unlikely: 'Unlikely' }[a.category];
+  const step = isLift ? 5 : bwStep();
+  const subject = isLift ? name((t as { exerciseId: string }).exerciseId) : 'Bodyweight';
+  const fmtRate = (v: number) => (isLift ? `${lb(v)} lb` : fmtBw(v));
+  const needText = a.category === 'reached' ? null
+    : isLift ? `Needs +${fmtRate(a.need)}/week · you’ve averaged ${a.pace >= 0 ? '+' : '−'}${lb(Math.abs(a.pace))}`
+    : `Needs ${a.direction > 0 ? '+' : '−'}${fmtRate(a.need)}/week · you’ve averaged ${a.pace >= 0 ? '+' : '−'}${fmtBw(Math.abs(a.pace))}`;
   return (
-    <Sheet title={`${isLift ? name((t as { exerciseId: string }).exerciseId) : 'Bodyweight'} goal`} onClose={onClose}
-      actions={<button className="btn sm tonal" onClick={suggest}>Suggest for me</button>}>
-      <div className="card hi">
-        <div className="tiny muted" style={{ fontWeight: 700 }}>Target</div>
-        <div className="row" style={{ gap: 10, marginTop: 6 }}>
-          <button className="goal-step lg" aria-label="Lower target" onClick={() => setT({ ...t, weight: Math.max(0, t.weight - (isLift ? 5 : bwStep())) } as Target)}><Icon name="minus" size={20} stroke={2.6} /></button>
-          <div className="grow" style={{ textAlign: 'center' }}>
-            <NumberInput key={unit} className="goal-input" value={isLift ? t.weight : Math.round(bwToDisplay(t.weight) * 10) / 10} onCommit={w => setT({ ...t, weight: isLift ? w : bwFromDisplay(w) } as Target)} label={isLift ? 'Target weight in pounds' : `Target bodyweight in ${unit}`} max={isLift ? 3000 : 1500} />
-            <div className="tiny muted" style={{ fontWeight: 700 }}>{isLift ? 'lb' : `${unit} bodyweight`}</div>
-          </div>
-          <button className="goal-step lg" aria-label="Raise target" onClick={() => setT({ ...t, weight: t.weight + (isLift ? 5 : bwStep()) } as Target)}><Icon name="plus" size={20} stroke={2.6} /></button>
+    <Sheet title={original ? 'Adjust goal' : 'New goal'} onClose={onClose}>
+      <div className="pg-meta goal-sheet-sub">{subject} · best now {a.currentLabel}{isLift && a.current !== null ? ` (${lb(a.current, 0)} est. 1RM)` : ''}</div>
+
+      <div className="goal-field-label">Target</div>
+      <div className="goal-stepper">
+        <button className="goal-step-btn" aria-label="Lower target" onClick={() => setT({ ...t, weight: Math.max(0, t.weight - step) } as Target)}><Icon name="minus" size={20} stroke={2.6} /></button>
+        <div className="goal-stepper-value">
+          <NumberInput key={unit} className="goal-input" value={isLift ? t.weight : Math.round(bwToDisplay(t.weight) * 10) / 10} onCommit={w => setT({ ...t, weight: isLift ? w : bwFromDisplay(w) } as Target)} label={isLift ? 'Target weight in pounds' : `Target bodyweight in ${unit}`} max={isLift ? 3000 : 1500} />
+          <span>{isLift ? `lb × ${(t as { reps: number }).reps}` : unit}</span>
         </div>
-        {isLift && (
-          <div className="seg sm" style={{ marginTop: 12 }}>
-            {([1, 5, 8] as GoalReps[]).map(r => <button key={r} aria-pressed={(t as { reps: number }).reps === r} onClick={() => setT({ ...t, reps: r } as Target)}>× {r}</button>)}
-          </div>
-        )}
+        <button className="goal-step-btn" aria-label="Raise target" onClick={() => setT({ ...t, weight: t.weight + step } as Target)}><Icon name="plus" size={20} stroke={2.6} /></button>
       </div>
-      <div className="card hi">
-        <div className="tiny muted" style={{ fontWeight: 700 }}>By</div>
-        <div className="seg sm" style={{ marginTop: 8 }}>
-          {[4, 8, 12].map(w => <button key={w} aria-pressed={choice === w} onClick={() => setT({ ...t, date: weeksFromNow(w) })}>{w} wk</button>)}
+      {isLift && (
+        <div className="pg-seg" role="group" aria-label="Reps">
+          {([1, 5, 8] as GoalReps[]).map(r => <button key={r} aria-pressed={(t as { reps: number }).reps === r} onClick={() => setT({ ...t, reps: r } as Target)}>{r} rep{r === 1 ? '' : 's'}</button>)}
         </div>
-        <input type="date" className="input on-surface" style={{ marginTop: 8, height: 40 }} min={localDate(now + DAY)} value={t.date} onChange={e => e.target.value && setT({ ...t, date: e.target.value })} aria-label="Goal date" />
+      )}
+
+      <div className="goal-field-label">By</div>
+      <div className="goal-date-chips">
+        {WEEK_CHOICES.map(w => (
+          <button key={w} className="pg-chip" aria-pressed={choice === w} onClick={() => { setPickDate(false); setT({ ...t, date: weeksFromNow(w) }); }}>
+            {w} wk{choice === w ? ` · ${dateLabel(t.date)}` : ''}
+          </button>
+        ))}
+        <button className="pg-chip" aria-pressed={choice === undefined} onClick={() => setPickDate(true)}>
+          <Icon name="calendar" size={15} stroke={2.2} />{choice === undefined ? dateLabel(t.date) : 'Pick date'}
+        </button>
       </div>
+      {pickDate && <input type="date" className="input goal-date-input" min={localDate(now + DAY)} value={t.date} onChange={e => e.target.value && setT({ ...t, date: e.target.value })} aria-label="Goal date" />}
+
+      <div className="goal-field-label">How realistic</div>
       <div className={'goal-meter ' + CHIP[a.category].tone}>
-        <div className="row" style={{ justifyContent: 'space-between', alignItems: 'baseline' }}>
-          <strong>{realismText}</strong>
-          <span className="tiny" style={{ fontWeight: 700 }}>
-            {a.category === 'reached' ? `best now ${a.currentLabel}` : isLift ? `needs +${lb(a.need)} lb/wk · you: ${a.pace >= 0 ? '+' : '−'}${lb(Math.abs(a.pace))}` : `needs ${a.direction > 0 ? '+' : '−'}${fmtBw(a.need)}/wk · you: ${a.pace >= 0 ? '+' : '−'}${fmtBw(Math.abs(a.pace))}`}
-          </span>
+        <div className="goal-meter-bar">
+          <span className="easy" /><span className="realistic" /><span className="stretch" /><span className="unlikely" />
+          <i className="goal-meter-knob" style={{ left: `calc(${REALISM_POS[a.category]}% - 7px)` }} />
         </div>
-        <div className="goal-scale"><div className="knob" style={{ left: position + '%' }} /></div>
-        <div className="row tiny" style={{ justifyContent: 'space-between', fontWeight: 700, opacity: 0.8 }}><span>Easy</span><span>Realistic</span><span>Stretch</span><span>Unlikely</span></div>
+        <div className="goal-meter-labels">
+          {REALISM_STEPS.map(([id, label]) => (a.category === id ? <strong key={id}>{label}</strong> : <span key={id}>{label}</span>))}
+        </div>
+        <div className="goal-meter-need">{a.category === 'reached' ? <><strong>Already there</strong> · best now {a.currentLabel}</> : needText}</div>
       </div>
-      <button className="btn primary lg block" onClick={save} disabled={!t.weight}>Save goal</button>
-      {original && <button className="btn ghost" style={{ color: 'var(--error)' }} onClick={() => { update(s => removeTarget(s, original), 'Goal removed'); onClose(); }}>Remove goal</button>}
+
+      <div className="goal-sheet-actions">
+        {original ? <button className="goal-remove" onClick={() => { update(s => removeTarget(s, original), 'Goal removed'); onClose(); }}>Remove goal</button> : <span />}
+        <div className="goal-sheet-buttons">
+          <button className="btn tonal lg" onClick={suggest} aria-label="Suggest for me"><Icon name="sparkle" size={17} />Suggest</button>
+          <button className="btn primary lg" onClick={save} disabled={!t.weight} aria-label="Save goal">Save</button>
+        </div>
+      </div>
     </Sheet>
   );
 }
@@ -265,14 +312,17 @@ function GoalCharts({ skip }: { skip: Set<string> }) {
   }).filter(Boolean) as { id: string; title: string; points: any[]; targets: any[]; projection: any[] }[], [series, state, activeGoals, end, skip]);
   return (
     <>
-      <div className="section-label">{charts.length ? 'Other trends' : 'Trends'} <button className="btn sm ghost" style={{ height: 28 }} onClick={() => setSeriesOpen(true)}>Choose charts</button></div>
+      <div className="section-label pg-head">
+        <h2>{charts.length ? 'Other trends' : 'Trends'}</h2>
+        <button className="pg-link" onClick={() => setSeriesOpen(true)}>Choose charts</button>
+      </div>
       {charts.map(c => (
-        <section key={c.id} className="card hi">
-          <div className="row" style={{ justifyContent: 'space-between', alignItems: 'baseline' }}>
-            <h2 className="card-title ellipsis">{c.title}</h2>
-            <div className="small muted" style={{ flexShrink: 0 }}><strong style={{ color: 'var(--ink)' }}>{lb(c.points.at(-1).value, 0)} lb</strong>{c.id === 'bodyweight' ? '' : ' est. 1RM'}</div>
+        <section key={c.id} className="pg-card pg-chart">
+          <div className="pg-card-head">
+            <h2 className="pg-card-kicker ellipsis">{c.title}</h2>
+            <div className="pg-meta" style={{ flexShrink: 0 }}><strong className="pg-strong">{lb(c.points.at(-1).value, 0)} lb</strong>{c.id === 'bodyweight' ? '' : ' est. 1RM'}</div>
           </div>
-          <LineChart points={c.points} targets={c.targets} projection={c.projection} label={`${c.title} history and projection`} />
+          <LineChart points={c.points} targets={c.targets} projection={c.projection} label={`${c.title} history and projection`} height={130} />
         </section>
       ))}
       {seriesOpen && <SeriesEditor onClose={() => setSeriesOpen(false)} />}
@@ -293,10 +343,10 @@ function SeriesEditor({ onClose }: { onClose: () => void }) {
   });
   return (
     <Sheet title="Charts" onClose={onClose}>
-      <div className="group">
+      <div className="pg-list">
         {options.map(id => (
-          <label key={id} className="list-row" style={{ minHeight: 46, cursor: 'pointer' }}>
-            <span className="grow t">{id === 'bodyweight' ? 'Bodyweight' : name(id)}</span>
+          <label key={id} className="pg-row" style={{ cursor: 'pointer' }}>
+            <span className="grow pg-row-t">{id === 'bodyweight' ? 'Bodyweight' : name(id)}</span>
             <input type="checkbox" checked={series.includes(id)} onChange={() => toggle(id)} style={{ width: 20, height: 20, accentColor: 'var(--primary)' }} />
           </label>
         ))}
@@ -330,40 +380,71 @@ function GoalGroupCard({ title, exerciseId, items, onNudge, onAdjust, onSwitch, 
   const projection = series.current !== null && lastDate > today
     ? [{ at: today, value: conv(series.current), note: '' }, { at: lastDate, value: conv(series.current + rate * ((lastDate - today) / (7 * DAY))), note: '' }] : [];
   const targets = items.filter(x => x.a.targetValue !== null).map(x => ({ at: localDay(x.t.date), value: conv(x.a.targetValue!), note: targetText(x.t).replace(' × ', '×') }));
+  const [lead] = items;
+  const fmtRate = (v: number) => (lift ? `${lb(v)} lb` : fmtBw(v));
+  const leadChip = lead.a.current === null ? null : CHIP[lead.a.category];
   return (
-    <section className="goal-group">
-      <div className="row" style={{ justifyContent: 'space-between' }}>
-        <h2 className="card-title">{title}</h2>
-        <span className="tiny muted" style={{ fontWeight: 700 }}>
-          {series.current === null ? 'No logs yet' : lift ? `best ${lb(series.current, 0)} lb est. 1RM` : `now ${fmtBw(series.current)}`}
-          {series.rate !== null && series.current !== null ? ` · ${rate >= 0 ? '+' : '−'}${lift ? `${lb(Math.abs(rate))} lb` : fmtBw(Math.abs(rate))}/wk` : ''}
-        </span>
-      </div>
-      {series.points.length > 0 || targets.length > 0 ? (
-        <LineChart points={series.points.map(p => ({ ...p, value: conv(p.value), note: "" }))} targets={targets} projection={projection} label={`${title} goals over time`}
-          labelTargets today={today} since={today - 90 * DAY} unit={lift ? 'lb est. 1RM' : getBwUnit()} />
-      ) : <div className="empty small">Log {title} to see your trend.</div>}
-      <div className="goal-rows" role="list" aria-label={`${title} targets`}>
-        {items.map(({ t, a }) => (
-          <div key={targetKey(t)} className="goal-row" role="listitem">
-            <div className="goal-row-date"><b>{dateLabel(t.date)}</b><span>{weeksLabel(a.weeks)}</span></div>
-            <button className="goal-step sm" aria-label={`Lower ${title} target for ${dateLabel(t.date)}`} onClick={() => onNudge(t, lift ? -5 : -bwStep())}><Icon name="minus" size={16} stroke={2.6} /></button>
-            <button className="goal-row-target grow" onClick={() => onAdjust(t)} aria-label={`Adjust ${title} target for ${dateLabel(t.date)}`}>
-              <b>{targetText(t)}</b>
-              <span>{a.current === null ? 'not started' : a.category === 'reached' ? 'reached' : lift ? `${Math.round(a.pct * 100)}% · needs +${lb(a.need)}/wk` : `needs ${a.direction < 0 ? '−' : '+'}${fmtBw(a.need)}/wk`}</span>
-            </button>
-            <button className="goal-step sm" aria-label={`Raise ${title} target for ${dateLabel(t.date)}`} onClick={() => onNudge(t, lift ? 5 : bwStep())}><Icon name="plus" size={16} stroke={2.6} /></button>
-            {a.current === null ? <span className="goal-chip" style={{ background: 'var(--surface-hi)' }}>—</span> : <span className={'goal-chip ' + CHIP[a.category].tone}>{CHIP[a.category].label}</span>}
-            {a.current !== null && !onTrack(a.category) && a.suggestion && (
-              <button className="goal-row-fix" onClick={() => onSwitch(t, a.suggestion!)}>Make it {targetText(a.suggestion)}{a.suggestion.date !== t.date ? ` by ${dateLabel(a.suggestion.date)}` : ''} — realistic at your pace</button>
-            )}
-            {a.category === 'reached' && (
-              <button className="goal-row-fix good" onClick={() => onNext(t, a)}>{a.suggestion ? `Reached — next: ${targetText(a.suggestion)} by ${dateLabel(a.suggestion.date)}` : 'Reached — move to history'}</button>
-            )}
+    <section className="goal-group" aria-label={`${title} goal`}>
+      <div className="goal-head">
+        <div className="grow">
+          <h2>{title}</h2>
+          <div className="pg-meta">
+            {series.current === null ? 'No logs yet' : lift ? `Best ${lb(series.current, 0)} lb est. 1RM` : `Now ${fmtBw(series.current)}`}
+            {series.rate !== null && series.current !== null ? ` · ${rate >= 0 ? '+' : '−'}${fmtRate(Math.abs(rate))}/wk` : ''}
           </div>
-        ))}
+        </div>
+        {leadChip && <span className={'goal-chip ' + leadChip.tone}>{leadChip.label}</span>}
       </div>
-      <button className="btn sm ghost" style={{ alignSelf: 'flex-start', paddingLeft: 2 }} onClick={onAddTarget}><Icon name="plus" size={14} stroke={2.6} />Add a {title === 'Bodyweight' ? 'bodyweight' : title} target</button>
+      <div className="goal-big"><b>{targetText(lead.t)}</b><span>by {dateLabel(lead.t.date)}</span></div>
+      {lift && lead.a.current !== null && (
+        <>
+          <div className="pg-bar lg" role="img" aria-label={`${Math.round(lead.a.pct * 100)}% of the way`}><i style={{ width: `${Math.round(lead.a.pct * 100)}%` }} /></div>
+          <div className="goal-progress-meta">
+            <span>{Math.round(lead.a.pct * 100)}% there</span>
+            <span>{lead.a.category === 'reached' ? 'reached' : `needs +${fmtRate(lead.a.need)}/wk`}</span>
+          </div>
+        </>
+      )}
+      {!lift && lead.a.current !== null && (
+        <div className="goal-progress-meta">
+          <span>{lead.a.category === 'reached' ? 'reached' : `${fmtBw(Math.abs(lead.t.weight - lead.a.current))} to go`}</span>
+          {lead.a.category !== 'reached' && <span>needs {lead.a.direction < 0 ? '−' : '+'}{fmtBw(lead.a.need)}/wk</span>}
+        </div>
+      )}
+      <div className="pg-chart">
+        {series.points.length > 0 || targets.length > 0 ? (
+          <LineChart points={series.points.map(p => ({ ...p, value: conv(p.value), note: '' }))} targets={targets} projection={projection} label={`${title} goals over time`}
+            labelTargets today={today} since={today - 90 * DAY} unit={lift ? 'lb est. 1RM' : getBwUnit()} height={120} />
+        ) : <div className="empty small">Log {title} to see your trend.</div>}
+      </div>
+      <div className="goal-rows" role="list" aria-label={`${title} targets`}>
+        {items.map(({ t, a }) => {
+          const chip = a.current === null ? null : CHIP[a.category];
+          return (
+            <div key={targetKey(t)} className="goal-row" role="listitem">
+              <div className="goal-stepbar">
+                <button className="goal-step-btn sm" aria-label={`Lower ${title} target for ${dateLabel(t.date)}`} onClick={() => onNudge(t, lift ? -5 : -bwStep())}><Icon name="minus" size={16} stroke={2.6} /></button>
+                <button className="goal-row-target" onClick={() => onAdjust(t)} aria-label={`Adjust ${title} target for ${dateLabel(t.date)}${chip ? ` (${chip.label})` : ''}`}>
+                  <b>{targetText(t)}</b>
+                  {items.length > 1 && <span><i className={'goal-dot ' + (chip?.tone ?? 'none')} />{a.current === null ? 'not started' : a.category === 'reached' ? 'reached' : lift ? `${Math.round(a.pct * 100)}% · +${lb(a.need)}/wk` : `${a.direction < 0 ? '−' : '+'}${fmtBw(a.need)}/wk`}</span>}
+                </button>
+                <button className="goal-step-btn sm" aria-label={`Raise ${title} target for ${dateLabel(t.date)}`} onClick={() => onNudge(t, lift ? 5 : bwStep())}><Icon name="plus" size={16} stroke={2.6} /></button>
+                <span className="goal-stepbar-div" aria-hidden="true" />
+                <button className="goal-row-date" onClick={() => onAdjust(t)} aria-label={`Target date, ${dateLabel(t.date)} (${weeksLabel(a.weeks)}). Change`}>
+                  <b>{dateLabel(t.date)}</b><Icon name="chevronDown" size={14} stroke={2.4} />
+                </button>
+              </div>
+              {a.current !== null && !onTrack(a.category) && a.suggestion && (
+                <button className="goal-row-fix" onClick={() => onSwitch(t, a.suggestion!)}>Make it {targetText(a.suggestion)}{a.suggestion.date !== t.date ? ` by ${dateLabel(a.suggestion.date)}` : ''} — realistic at your pace</button>
+              )}
+              {a.category === 'reached' && (
+                <button className="goal-row-fix good" onClick={() => onNext(t, a)}>{a.suggestion ? `Reached — next: ${targetText(a.suggestion)} by ${dateLabel(a.suggestion.date)}` : 'Reached — move to history'}</button>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      <button className="pg-link goal-add-target" onClick={onAddTarget}><Icon name="plus" size={15} stroke={2.6} />Add a {title === 'Bodyweight' ? 'bodyweight' : title} target</button>
     </section>
   );
 }

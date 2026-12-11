@@ -1,7 +1,7 @@
 import { useWout } from '../lib/store.tsx';
 import { useNow } from '../lib/hooks.ts';
 import { clock } from '../lib/format.ts';
-import { Icon } from './Icon.tsx';
+import { Icon, Sparkle } from './Icon.tsx';
 
 const tabs = [
   { id: 'workout', label: 'Workout', icon: 'workout' },
@@ -40,8 +40,8 @@ export function Dock({ route, fab }: { route: string; fab: { label: string; icon
             </a>
           ))}
         </div>
-        <button className={'fab glass' + (fab.icon === 'sparkle' ? ' fab-ai' : '')} onClick={fab.onClick} aria-label={fab.label}>
-          <Icon name={fab.icon} size={26} stroke={2.4} />
+        <button className={'fab' + (fab.icon === 'sparkle' ? ' fab-ai' : '')} onClick={fab.onClick} aria-label={fab.label}>
+          {fab.icon === 'sparkle' ? <Sparkle size={27} /> : <Icon name={fab.icon} size={24} stroke={2.4} />}
         </button>
       </nav>
     </div>

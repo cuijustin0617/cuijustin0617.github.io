@@ -10,7 +10,7 @@ const assert = (c, m) => { if (!c) throw new Error('FAILED: ' + m); console.log(
   const errors = [];
   page.on('pageerror', e => errors.push(String(e)));
   await page.goto(BASE + '/wout/');
-  await page.getByRole('tab', { name: 'Create account' }).click();
+  await page.getByRole('button', { name: 'Create an account' }).click();
   await page.fill('#name', 'Sam Lee'); await page.fill('#email', 'sam@example.com'); await page.fill('#password', 'correct-horse');
   await page.getByRole('button', { name: 'Create account' }).last().click();
   await page.getByText('Coming from the old Wout?').waitFor({ timeout: 8000 });
@@ -35,8 +35,8 @@ const assert = (c, m) => { if (!c) throw new Error('FAILED: ' + m); console.log(
   assert(lifts === 13, `strength ranks 13 lifts (${lifts})`);
   await page.screenshot({ path: OUT + '/sb-strength.png' });
   await page.goto(BASE + '/wout/#/progress/goals'); await page.waitForTimeout(300);
-  const endedLabel = await page.locator('.section-label', { hasText: /goals ended/i }).innerText();
-  assert(/4 goals ended/i.test(endedLabel) && (await page.locator('.goal-group').count()) === 4 && (await page.locator('.goal-row').count()) === 4, 'both goals present: 4 ended targets (Dec 4) + 4 active (Apr 30)');
+  const endedLabel = await page.locator('.goal-ended-title').innerText();
+  assert(/4 goals wrapped up/i.test(endedLabel) && (await page.locator('.goal-group').count()) === 4 && (await page.locator('.goal-row').count()) === 4, 'both goals present: 4 ended targets (Dec 4) + 4 active (Apr 30)');
   await page.screenshot({ path: OUT + '/sb-goals.png' });
   await page.goto(BASE + '/wout/#/progress/weight'); await page.waitForTimeout(300);
   await page.goto(BASE + '/wout/#/progress/muscles'); await page.waitForTimeout(300);
@@ -89,7 +89,7 @@ const assert = (c, m) => { if (!c) throw new Error('FAILED: ' + m); console.log(
   // Duplicate account
   const p3 = await (await browser.newContext()).newPage();
   await p3.goto(BASE + '/wout/');
-  await p3.getByRole('tab', { name: 'Create account' }).click();
+  await p3.getByRole('button', { name: 'Create an account' }).click();
   await p3.fill('#name', 'X'); await p3.fill('#email', 'sam@example.com'); await p3.fill('#password', 'whatever12');
   await p3.getByRole('button', { name: 'Create account' }).last().click();
   assert(/already exists/.test(await p3.getByRole('alert').textContent()), 'duplicate email rejected');

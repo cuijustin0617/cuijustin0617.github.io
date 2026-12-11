@@ -1,10 +1,10 @@
 import type { TrendPoint } from '../../shared/training-progress.ts';
 import { lb, shortDate } from '../lib/format.ts';
 
-const W = 340, H = 150, L = 34, R = 10, T = 10, B = 22;
+const W = 340, L = 34, R = 10, T = 10, B = 22;
 
 /** Measured history (solid), dated targets (diamonds), and a dashed projection. */
-export function LineChart({ points: rawPoints, targets = [], projection = [], unit = 'lb', label, labelTargets = false, today, since }: {
+export function LineChart({ points: rawPoints, targets = [], projection = [], unit = 'lb', label, labelTargets = false, today, since, height = 150 }: {
   points: TrendPoint[]; targets?: TrendPoint[]; projection?: TrendPoint[]; unit?: string; label: string;
   /** Draw each target's note (e.g. "185×5") next to its diamond. */
   labelTargets?: boolean;
@@ -12,7 +12,10 @@ export function LineChart({ points: rawPoints, targets = [], projection = [], un
   today?: number;
   /** Only plot measured points from this time on (keeps at least the latest one). */
   since?: number;
+  /** Chart height in viewBox units (width is 340). Default 150. */
+  height?: number;
 }) {
+  const H = height;
   const recent = since === undefined ? rawPoints : rawPoints.filter(p => p.at >= since);
   const points = recent.length || !rawPoints.length ? recent : [rawPoints.at(-1)!];
   const all = [...points, ...targets, ...projection, ...(today !== undefined && points.length ? [{ at: today, value: points.at(-1)!.value, note: '' }] : [])];
@@ -31,7 +34,7 @@ export function LineChart({ points: rawPoints, targets = [], projection = [], un
     <svg className="chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label}>
       {grid.map(v => (
         <g key={v}>
-          <line x1={L} x2={W - R} y1={y(v)} y2={y(v)} stroke="var(--outline-2)" strokeWidth="1" strokeDasharray={v === grid[0] ? undefined : '2 4'} />
+          <line x1={L} x2={W - R} y1={y(v)} y2={y(v)} stroke="var(--pg-chart-grid, var(--outline-2))" strokeWidth="1" strokeDasharray={v === grid[0] ? undefined : '2 4'} />
           <text x={L - 6} y={y(v) + 3} textAnchor="end">{lb(v, 0)}</text>
         </g>
       ))}

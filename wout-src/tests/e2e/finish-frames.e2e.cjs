@@ -3,10 +3,10 @@ const [BASE, DATA, OUT] = process.argv.slice(2);
 (async () => {
   const b = await chromium.launch();
   const ctx = await b.newContext({ ...devices['iPhone 13'], timezoneId: 'America/New_York' });
-  await ctx.addInitScript(() => { try { localStorage.setItem('wout-style', 'bento'); } catch {} });
+  await ctx.addInitScript(() => { try { localStorage.setItem('wout-theme', 'violet'); } catch {} });
   const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(String(e)));
   await p.goto(BASE + '/wout/');
-  await p.getByRole('tab', { name: 'Create account' }).tap();
+  await p.getByRole('button', { name: 'Create an account' }).tap();
   await p.fill('#name', 'S'); await p.fill('#email', 't' + Date.now() + '@x.com'); await p.fill('#password', 'longenough1');
   await p.getByRole('button', { name: 'Create account' }).last().tap();
   await p.setInputFiles('input[aria-label="Import wout-workouts.json"]', DATA);

@@ -37,6 +37,23 @@ const paths = {
   copy: 'M9 9h10v11H9zM5 15V4h10',
   sliders: 'M4 7h10M18 7h2M4 17h4M12 17h8M14 5v4M8 15v4',
   globe: 'M12 3.5a8.5 8.5 0 1 1 0 17 8.5 8.5 0 0 1 0-17zM3.5 12h17M12 3.5c2.5 2.6 3.5 5.4 3.5 8.5s-1 5.9-3.5 8.5c-2.5-2.6-3.5-5.4-3.5-8.5s1-5.9 3.5-8.5z',
+  camera: 'M4 8h3l2-3h6l2 3h3v11H4zM12 9.5a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7z',
+  cards: 'M3.5 6h13v15h-13zM8 3h10.5A2 2 0 0120.5 5v12',
+  note: 'M6 3.5h8l4 4V20.5H6zM9 12h6M9 16h4',
+  compose: 'M12 5H5v14h14v-7M10 14h3l7-7-3-3-7 7v3z',
+  clockBack: 'M3.5 12a8.5 8.5 0 1 0 2.5-6M3.5 4.5V9H8M12 8v4l3 2',
+  grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
+  list: 'M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01',
+  mail: 'M3.5 5.5h17v13h-17zM4 7l8 6 8-6',
+  lock: 'M5 10.5h14v10H5zM8 10.5V8a4 4 0 018 0v2.5',
+  share: 'M12 4v11M7 9l5-5 5 5M5 20h14',
+  flag: 'M5 21V4M5 4h11l-2 4 2 4H5',
+  send: 'M12 19V5M6 11l6-6 6 6',
+  barbell: 'M3 12h18M6 8v8M18 8v8M8.5 9.5v5M15.5 9.5v5',
+  machine: 'M5 3.5h14v17H5zM9 8h6M9 12h6M12 16v.01',
+  cable: 'M12 3v7M8 21l4-11 4 11M6 21h12',
+  bodyweight: 'M12 3.3a2.2 2.2 0 1 1 0 4.4 2.2 2.2 0 0 1 0-4.4zM12 8v7M7 11h10M9 21l3-6 3 6',
+  dumbbell: 'M6.5 6.5l11 11M4 9l5-5M15 20l5-5M2.5 11.5l2-2M19.5 14.5l2-2M9.5 2.5l-2 2M14.5 21.5l2-2',
 } as const;
 
 export type IconName = keyof typeof paths;
@@ -47,6 +64,16 @@ export function Icon({ name, size = 22, stroke = 2, label }: { name: IconName; s
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={filled ? 3.4 : stroke}
       strokeLinecap="round" strokeLinejoin="round" role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true}>
       <path d={paths[name]} />
+    </svg>
+  );
+}
+
+/** Two-tone sparkle used for the AI coach (button, avatar, inline hints). */
+export function Sparkle({ size = 26 }: { size?: number }) {
+  return (
+    <svg className="sparkle-mark" width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+      <path className="a" d="M10.5 2.5c.75 5.1 3.15 7.5 8.25 8.25-5.1.75-7.5 3.15-8.25 8.25-.75-5.1-3.15-7.5-8.25-8.25 5.1-.75 7.5-3.15 8.25-8.25z" />
+      <path className="b" d="M19 15c.3 1.9 1.15 2.75 3 3-1.85.3-2.7 1.15-3 3-.3-1.85-1.15-2.7-3-3 1.85-.25 2.7-1.1 3-3z" />
     </svg>
   );
 }

@@ -1,129 +1,122 @@
-import { useMemo, useState } from 'react';
-import { favoriteExerciseIds, rankExercises, benchmarkFor, levels, type Exercise } from '../../shared/workout.ts';
-import { accessibleExerciseIds, addAccessibleExercise, automaticAccessIds } from '../../shared/recommendations.ts';
-import { bodyweightStandards, latestBodyweight } from '../../shared/strength.ts';
-import { exerciseTrend, exerciseMuscles, muscleNames, type Muscle } from '../../shared/training-progress.ts';
-import { equipmentKind, equipmentLabels } from '../../shared/equipment.ts';
+import { useMemo, useState, type ReactNode } from 'react';
+import { favoriteExerciseIds, rankExercises, type Exercise } from '../../shared/workout.ts';
+import { accessibleExerciseIds } from '../../shared/recommendations.ts';
+import { equipmentKind, equipmentLabels, type EquipmentKind } from '../../shared/equipment.ts';
 import { useWout } from '../lib/store.tsx';
 import { go, useCatalog } from '../lib/hooks.ts';
-import { lb } from '../lib/format.ts';
-import { Sheet } from '../components/Sheet.tsx';
-import { LineChart } from '../components/LineChart.tsx';
 import { Icon } from '../components/Icon.tsx';
-import { ProfileButton } from './Workout.tsx';
-import { bwFromDisplay, bwStep, bwToDisplay, fmtBw, getBwUnit, useBwUnit } from '../lib/units.ts';
 import { CustomExerciseSheet } from '../components/CustomExerciseSheet.tsx';
+import { ExerciseDetail, Star } from '../components/ExerciseDetail.tsx';
 
-const TABS = [['all', 'All'], ['favorites', 'Favorites'], ['recent', 'Recent'], ['frequent', 'Frequent'], ['custom', 'Custom']] as const;
+type Filter = { id: string; label: string; parts?: string[] };
+const FILTERS: Filter[] = [
+  { id: 'all', label: 'All' }, { id: 'favorites', label: 'Favorites' }, { id: 'recent', label: 'Recent' }, { id: 'frequent', label: 'Frequent' },
+  { id: 'custom', label: 'Custom' },
+  { id: 'chest', label: 'Chest', parts: ['Chest'] }, { id: 'back', label: 'Back', parts: ['Back'] }, { id: 'legs', label: 'Legs', parts: ['Legs'] },
+  { id: 'shoulders', label: 'Shoulders', parts: ['Shoulders'] }, { id: 'arms', label: 'Arms', parts: ['Biceps', 'Triceps', 'Forearms'] },
+  { id: 'core', label: 'Core', parts: ['Core'] },
+];
+const ICON: Record<EquipmentKind, 'barbell' | 'dumbbell' | 'machine' | 'cable' | 'bodyweight'> = {
+  barbell: 'barbell', dumbbell: 'dumbbell', machine: 'machine', cable: 'cable', bars: 'bodyweight', bodyweight: 'bodyweight',
+};
+/** Tint of the equipment icon in "Your exercises", by body part. */
+const tint = (e: Exercise) => (e.bodypart === 'Chest' ? 'a' : e.bodypart === 'Back' ? 'b' : e.bodypart === 'Legs' ? 'c' : ['Shoulders', 'Biceps', 'Triceps', 'Forearms'].includes(e.bodypart) ? 'd' : 'n');
+const MOST_USED = 5;
 
 export function ExercisesScreen() {
-  const { state } = useWout();
+  const { state, update } = useWout();
   const { catalog } = useCatalog();
   const [tab, setTab] = useState<string>('all');
   const [query, setQuery] = useState('');
   const [limit, setLimit] = useState(60);
   const [detail, setDetail] = useState<Exercise | null>(null);
   const [creating, setCreating] = useState<string | null>(null);
-  const list = useMemo(() => rankExercises(catalog, state, query.trim() || tab === 'custom' ? 'all' : tab, query).filter(e => tab !== 'custom' || query.trim() || !!e.custom), [catalog, state, tab, query]);
+  const searching = !!query.trim();
+  const filter = FILTERS.find(f => f.id === tab) ?? FILTERS[0];
+  const mode = searching || filter.parts || tab === 'custom' ? 'all' : tab;
+  const list = useMemo(() => rankExercises(catalog, state, mode, query)
+    .filter(e => searching || (tab !== 'custom' || !!e.custom) && (!filter.parts || filter.parts.includes(e.bodypart))), [catalog, state, mode, query, tab]);
+  // Times logged (workouts), for "Your exercises" and the row meta.
+  const counts = useMemo(() => {
+    const c = new Map<string, number>();
+    for (const s of [...state.history, ...(state.active ? [state.active] : [])]) {
+      for (const id of new Set(s.exercises.filter(e => e.sets.some(x => x.done && x.reps > 0)).map(e => e.exerciseId))) c.set(id, (c.get(id) ?? 0) + 1);
+    }
+    return c;
+  }, [state]);
+  const mostUsed = useMemo(() => (tab === 'all' && !searching ? rankExercises(catalog, state, 'frequent', '').slice(0, MOST_USED) : []), [catalog, state, tab, searching]);
   const favorites = favoriteExerciseIds(state);
   const access = accessibleExerciseIds(state);
+  const ordered = tab === 'recent' || tab === 'frequent' || tab === 'favorites' || searching;
+  const alpha = useMemo(() => (ordered ? list : [...list].sort((a, b) => a.name.localeCompare(b.name))), [list, ordered]);
+  const shown = alpha.slice(0, limit);
+
+  const toggleFav = (id: string) => update(s => ({ ...s, favorites: s.favorites.includes(id) ? s.favorites.filter(f => f !== id) : [...s.favorites, id] }));
+  const back = () => { if (window.history.length > 1) window.history.back(); else go('workout'); };
+
+  const row = (e: Exercise, tinted: boolean) => {
+    const n = counts.get(e.id) ?? 0;
+    const fav = state.favorites.includes(e.id);
+    return (
+      <div key={e.id} className="ex-row">
+        <button className="ex-row-main" onClick={() => setDetail(e)}>
+          <span className={'ex-icon ' + (tinted ? tint(e) : 'n')}><Icon name={ICON[equipmentKind(e)]} size={20} /></span>
+          <span className="grow">
+            <span className="pg-row-t ellipsis">{e.name}{e.custom && <span className="custom-tag">Custom</span>}</span>
+            <span className="pg-row-s ellipsis">{e.bodypart} · {equipmentLabels[equipmentKind(e)]}{n ? ` · ${n} workout${n === 1 ? '' : 's'}` : ''}{!n && access.has(e.id) ? ' · available' : ''}</span>
+          </span>
+        </button>
+        <button className={'ex-star' + (fav ? ' on' : favorites.has(e.id) ? ' auto' : '')} onClick={() => toggleFav(e.id)} aria-pressed={fav}
+          aria-label={fav ? `Remove ${e.name} from favorites` : `Add ${e.name} to favorites`}><Star filled={fav} size={19} /></button>
+      </div>
+    );
+  };
+
+  // A–Z with letter headers (except for ordered views such as Recent or a search).
+  const body: ReactNode[] = [];
+  let letter = '';
+  for (const e of shown) {
+    const l = (e.name[0] ?? '#').toUpperCase();
+    if (!ordered && l !== letter) { letter = l; body.push(<div key={'h-' + l} className="ex-letter" aria-hidden="true">{l}</div>); }
+    body.push(row(e, false));
+  }
+
   return (
     <>
-      <div className="topbar">
-        <h1 className="title">Exercises</h1>
-        <div className="row" style={{ gap: 8 }}>
-          <button className="btn sm tonal" onClick={() => setCreating(query.trim())}><Icon name="plus" size={15} stroke={2.6} />New</button>
-          <ProfileButton />
-        </div>
+      <div className="ex-top">
+        <button className="pg-round" onClick={back} aria-label="Back"><Icon name="chevronLeft" size={20} stroke={2.4} /></button>
+        <button className="btn sm tonal" onClick={() => setCreating(query.trim())}><Icon name="plus" size={15} stroke={2.6} />New exercise</button>
       </div>
-      <div className="search">
-        <Icon name="search" size={20} />
-        <input className="input on-surface" type="search" placeholder={`Search ${catalog.length} exercises`} value={query} onChange={e => setQuery(e.target.value)} aria-label="Search exercises" />
-      </div>
-      {!query.trim() && (
-        <div className="seg sm" role="tablist">
-          {TABS.map(([id, label]) => <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{label}</button>)}
+      <h1 className="title ex-title">Exercises</h1>
+      <label className="ex-search">
+        <Icon name="search" size={19} />
+        <input type="search" placeholder={`Search ${catalog.length} exercises`} value={query} onChange={e => { setQuery(e.target.value); setLimit(60); }} aria-label="Search exercises" />
+      </label>
+      {!searching && (
+        <div className="ex-filters" role="tablist" aria-label="Filter">
+          {FILTERS.map(f => <button key={f.id} role="tab" aria-selected={tab === f.id} onClick={() => { setTab(f.id); setLimit(60); }}>{f.label}</button>)}
         </div>
       )}
-      {list.length === 0 && <div className="card empty"><strong>Nothing here yet</strong>{query ? 'Try another search.' : 'Log workouts to fill this list.'}</div>}
-      <div className="group">
-        {list.slice(0, limit).map(e => (
-          <button key={e.id} className="list-row" onClick={() => setDetail(e)}>
-            <div className="grow">
-              <div className="t ellipsis">{e.name}{e.custom && <span className="custom-tag">Custom</span>}</div>
-              <div className="s">{e.bodypart} · {equipmentLabels[equipmentKind(e)]}{access.has(e.id) ? ' · available' : ''}</div>
-            </div>
-            {favorites.has(e.id) && <span style={{ color: 'var(--primary)' }}><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" role="img" aria-label="Favorite"><path d="M12 3.8l2.5 5.2 5.7.8-4.1 4 1 5.6-5.1-2.7-5.1 2.7 1-5.6-4.1-4 5.7-.8z" /></svg></span>}
-            <Icon name="chevronRight" size={18} />
-          </button>
-        ))}
-      </div>
-      {list.length > limit && <button className="btn tonal" onClick={() => setLimit(l => l + 80)}>Show more ({list.length - limit})</button>}
-      {list.length === 0 && query.trim() && <button className="btn tonal" onClick={() => setCreating(query.trim())}><Icon name="plus" size={16} stroke={2.6} />Create “{query.trim()}”</button>}
+
+      {mostUsed.length > 0 && (
+        <>
+          <div className="section-label pg-head"><h2>Your exercises</h2><span>Most used</span></div>
+          <section className="pg-list ex-list">{mostUsed.map(e => row(e, true))}</section>
+        </>
+      )}
+
+      {list.length > 0 && (
+        <div className="section-label pg-head">
+          <h2>{searching ? 'Results' : tab === 'all' ? 'All exercises' : filter.label}</h2>
+          <span>{ordered ? (searching ? `${list.length}` : tab === 'recent' ? 'Latest first' : tab === 'frequent' ? 'Most logged' : 'Recent first') : 'A–Z'}</span>
+        </div>
+      )}
+      {list.length === 0 && <div className="pg-card empty"><strong>Nothing here yet</strong>{query ? 'Try another search.' : tab === 'custom' ? 'Create one with New exercise.' : 'Log workouts to fill this list.'}</div>}
+      {list.length > 0 && <section className="pg-list ex-list">{body}</section>}
+      {list.length > limit && <button className="btn tonal" style={{ alignSelf: 'center' }} onClick={() => setLimit(l => l + 80)}>Show more ({list.length - limit})</button>}
+      {list.length === 0 && searching && <button className="btn tonal" style={{ alignSelf: 'center' }} onClick={() => setCreating(query.trim())}><Icon name="plus" size={16} stroke={2.6} />Create “{query.trim()}”</button>}
       {detail && <ExerciseDetail exercise={detail} onClose={() => setDetail(null)} />}
       {creating !== null && <CustomExerciseSheet initialName={creating} onClose={() => setCreating(null)} />}
     </>
-  );
-}
-
-function ExerciseDetail({ exercise, onClose }: { exercise: Exercise; onClose: () => void }) {
-  const { state, update } = useWout();
-  const [editing, setEditing] = useState(false);
-  const bw = latestBodyweight(state);
-  const favorites = favoriteExerciseIds(state);
-  const explicitFav = state.favorites.includes(exercise.id);
-  const autoAccess = automaticAccessIds(state).has(exercise.id);
-  const marked = (state.accessibleExercises ?? []).includes(exercise.id);
-  const trend = useMemo(() => exerciseTrend(state, exercise, 'max'), [state, exercise]);
-  const standards = bw ? bodyweightStandards(exercise, state.profile.sex, bw) : null;
-  const fallback = benchmarkFor(exercise, state.profile.sex, bw);
-  const anchors = standards?.values ?? fallback.values;
-  const labels = exercise.benchmarkTier?.labels ?? levels;
-  const muscles = Object.entries(exerciseMuscles(exercise)).sort((a, b) => (b[1] ?? 0) - (a[1] ?? 0));
-
-  const toggleFav = () => update(s => ({ ...s, favorites: explicitFav ? s.favorites.filter(f => f !== exercise.id) : [...s.favorites, exercise.id] }));
-  const toggleAccess = () => update(s => {
-    const cur = s.accessibleExercises ?? [];
-    return { ...s, accessibleExercises: marked ? cur.filter(x => x !== exercise.id) : [...cur, exercise.id] };
-  });
-  const add = () => { if (update(s => addAccessibleExercise(s, exercise.id))) { onClose(); go('workout'); } };
-
-  return (
-    <Sheet title={exercise.name} onClose={onClose}>
-      <div className="small muted">{exercise.bodypart} · {exercise.category}{exercise.aliases.length ? ` · also “${exercise.aliases.slice(0, 2).join('”, “')}”` : ''}</div>
-      <div className="row wrap" style={{ gap: 6 }}>
-        <button className="btn primary" onClick={add}><Icon name="plus" size={16} stroke={2.6} />{state.active ? 'Add to workout' : 'Start with this'}</button>
-        <button className={'btn ' + (favorites.has(exercise.id) ? 'tonal' : 'outline')} onClick={toggleFav} aria-pressed={explicitFav}
-          disabled={!explicitFav && favorites.has(exercise.id)} title={!explicitFav && favorites.has(exercise.id) ? 'Automatically a favorite because you have logged it' : undefined}>
-          {favorites.has(exercise.id) ? 'Favorited' : 'Favorite'}
-        </button>
-        <button className={'btn ' + (marked || autoAccess ? 'tonal' : 'outline')} onClick={toggleAccess} aria-pressed={marked} disabled={autoAccess && !marked}>
-          {marked || autoAccess ? 'I can do this' : 'Mark available'}
-        </button>
-      </div>
-      {exercise.custom && <button className="btn sm tonal" style={{ alignSelf: 'flex-start' }} onClick={() => setEditing(true)}><Icon name="edit" size={15} />Edit custom exercise</button>}
-      {editing && <CustomExerciseSheet existing={(state.customExercises ?? []).find(c => c.id === exercise.id)} onClose={() => { setEditing(false); onClose(); }} />}
-      {exercise.loadNote && <div className="note">{exercise.loadNote}</div>}
-      {muscles.length > 0 && (
-        <div className="card">
-          <div className="card-title" style={{ fontSize: 15 }}>Muscles credited</div>
-          <div className="small muted">{muscles.map(([m, c]) => `${muscleNames[m as Muscle]}${c === 1 ? '' : ' (½)'}`).join(' · ')}</div>
-        </div>
-      )}
-      {anchors && (
-        <div className="card">
-          <div className="card-title" style={{ fontSize: 15 }}>Standards</div>
-          <div className="small muted">{standards ? `${state.profile.sex === 'male' ? 'Men' : 'Women'} at ${fmtBw(bw, 0)}${standards.clamped ? ' (nearest table row)' : ''}` : fallback.label} · est. 1RM in lb</div>
-          <div className="anchors">
-            {anchors.map((v, i) => <div key={i} className="anchor"><div className="v">{lb(v, 0)}</div><div className="k">{labels[i] === 'Intermediate' ? 'Intermed.' : labels[i]}</div></div>)}
-          </div>
-          {exercise.benchmarkProxy && <div className="tiny muted" style={{ marginTop: 6 }}>Estimate: {exercise.benchmarkProxy.note}</div>}
-        </div>
-      )}
-      <div className="card hi">
-        <div className="card-title" style={{ fontSize: 15 }}>Estimated 1RM by day</div>
-        {trend.length ? <LineChart points={trend} label={`${exercise.name} estimated 1RM history`} /> : <div className="empty small" style={{ padding: 10 }}>Not logged yet.</div>}
-      </div>
-    </Sheet>
   );
 }

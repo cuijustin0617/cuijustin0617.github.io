@@ -4,15 +4,16 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
 (async () => {
   const b = await chromium.launch();
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, timezoneId: 'America/New_York' });
-  await ctx.addInitScript(s => { try { if (s) localStorage.setItem('wout-style', s); } catch {} }, STYLE);
+  await ctx.addInitScript(s => { try { if (s) localStorage.setItem('wout-theme', s === 'bento' ? 'violet' : s); } catch {} }, STYLE);
   const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(String(e)));
   await p.goto(BASE + '/wout/');
-  await p.getByRole('tab', { name: 'Create account' }).click();
+  await p.getByRole('button', { name: 'Create an account' }).click();
   await p.fill('#name', 'S'); await p.fill('#email', 't' + Date.now() + '@x.com'); await p.fill('#password', 'longenough1');
   await p.getByRole('button', { name: 'Create account' }).last().click();
   await p.setInputFiles('input[aria-label="Import wout-workouts.json"]', DATA);
   await p.getByText(/Imported 10 workouts/).waitFor();
   await p.goto(BASE + '/wout/#/progress/goals'); await p.waitForTimeout(400);
+  await p.getByRole('button', { name: 'Review' }).click(); await p.waitForTimeout(200);
   await p.getByRole('button', { name: 'Dismiss all' }).click(); await p.waitForTimeout(300);
   ok(await p.locator('.goal-group').count() === 4, 'one card per category (bodyweight, bench, squat, RDL): ' + await p.locator('.goal-group h2').allInnerTexts());
   // Add two more Bench targets on new dates (4 and 12 weeks)
@@ -41,7 +42,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
   const scrollable = await bench().locator('.goal-rows').evaluate(el => getComputedStyle(el).overflowY);
   ok(scrollable === 'auto', 'target list is scrollable when tall');
   await bench().scrollIntoViewIfNeeded(); await p.waitForTimeout(200);
-  await p.evaluate(() => document.querySelectorAll('.toast').forEach(t => t.remove()));
+  await p.evaluate(() => document.querySelectorAll('.toast').forEach(t => { t.style.display = 'none'; }));
   await bench().screenshot({ path: `${OUT}/grp-${STYLE}-bench.png` });
   await p.screenshot({ path: `${OUT}/grp-${STYLE}-page.png`, fullPage: true });
   // 320px overflow

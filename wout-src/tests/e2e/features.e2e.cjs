@@ -7,10 +7,10 @@ const overflow = p => p.evaluate(() => document.documentElement.scrollWidth - wi
 (async () => {
   const b = await chromium.launch();
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, timezoneId: 'America/New_York', colorScheme: 'dark', permissions: ['clipboard-read', 'clipboard-write'] });
-  await ctx.addInitScript(s => { try { if (s) localStorage.setItem('wout-style', s); } catch {} }, STYLE ?? '');
+  await ctx.addInitScript(s => { try { if (s) localStorage.setItem('wout-theme', s === 'bento' ? 'violet' : s); } catch {} }, STYLE ?? '');
   const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(String(e)));
   await p.goto(BASE + '/wout/');
-  await p.getByRole('tab', { name: 'Create account' }).click();
+  await p.getByRole('button', { name: 'Create an account' }).click();
   await p.fill('#name', 'Sam Lee'); await p.fill('#email', 't' + Date.now() + '@x.com'); await p.fill('#password', 'longenough1');
   await p.getByRole('button', { name: 'Create account' }).last().click();
   await p.setInputFiles('input[aria-label="Import wout-workouts.json"]', DATA);
@@ -86,10 +86,10 @@ const overflow = p => p.evaluate(() => document.documentElement.scrollWidth - wi
   const contrast = await tiles.evaluateAll(ts => ts.map(t => { const cs = getComputedStyle(t); const lum = c => { const [r, g, b] = c.match(/\d+/g).slice(0, 3).map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; }; const a = lum(cs.color), bb = lum(cs.backgroundColor); return (Math.max(a, bb) + 0.05) / (Math.min(a, bb) + 0.05); }));
   ok(Math.min(...contrast) >= 4.5, 'tile text contrast ≥ 4.5: min ' + Math.min(...contrast).toFixed(2));
   // Boxed by big muscle group; every tile above the nav bar without scrolling
-  const groups = await p.locator('.sg-group').evaluateAll(gs => gs.map(g => [g.querySelector('.sg-group-label').textContent, [...g.querySelectorAll('.sg-name')].map(x => x.textContent)]));
+  const groups = await p.locator('.sg-group').evaluateAll(gs => gs.map(g => [g.querySelector('.sg-group-label').textContent, [...g.querySelectorAll('.sg-tile')].map(x => x.dataset.lift)]));
   const G = Object.fromEntries(groups);
   ok(groups.length >= 5 && groups.reduce((k, [, l]) => k + l.length, 0) === n, 'grid boxed by muscle group: ' + groups.map(([g, l]) => `${g} ${l.length}`).join(', '));
-  ok(G['Chest']?.includes('Bench Press') && G['Quads']?.includes('Squat') && G['Vertical back']?.includes('Lat Pulldown') && (G['Hamstrings'] ?? []).some(x => /Leg Curl|Romanian/.test(x)), 'lifts land in the right group');
+  ok(G['Heavy chest']?.includes('Bench Press') && G['Quads']?.includes('Squat') && G['Vertical back']?.includes('Lat Pulldown') && (G['Hamstrings'] ?? []).some(x => /Leg Curl|Romanian/.test(x)), 'lifts land in the right group');
   const fit = await p.evaluate(() => { const dock = document.querySelector('.dock').getBoundingClientRect().top; return { dock, bottom: Math.max(...[...document.querySelectorAll('.sg-tile')].map(t => t.getBoundingClientRect().bottom)), y: scrollY }; });
   ok(fit.y === 0 && fit.bottom <= fit.dock, `all tiles visible above the nav without scrolling (${Math.round(fit.bottom)} ≤ ${Math.round(fit.dock)})`);
   await p.screenshot({ path: `${OUT}/f-grid-${STYLE || 'expr'}.png` });

@@ -1,35 +1,37 @@
 import { useMemo, useState } from 'react';
-import { latestBodyweight, logBodyweight } from '../../shared/strength.ts';
+import { latestBodyweight } from '../../shared/strength.ts';
 import { useWout } from '../lib/store.tsx';
-import { dateTimeInput, dayLabel, lb, timeOfDay } from '../lib/format.ts';
+import { dayLabel, shortDate, timeOfDay } from '../lib/format.ts';
 import { LineChart } from '../components/LineChart.tsx';
-import { NumberInput } from '../components/ExerciseCard.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { UnitSwitch } from '../components/UnitSwitch.tsx';
-import { bwFromDisplay, bwToDisplay, fmtBw, useBwUnit } from '../lib/units.ts';
+import { WeightLogSheet, type BwEntry } from '../components/WeightLogSheet.tsx';
+import { bwToDisplay, fmtBw, useBwUnit } from '../lib/units.ts';
 
 const DAY = 86_400_000;
-const RANGES = [[30, '1M'], [90, '3M'], [365, '1Y'], [0, 'All']] as const;
+const RANGES = [[30, '1M', 'last 30 days'], [90, '3M', 'last 3 months'], [365, '1Y', 'last year'], [0, 'All', 'all time']] as const;
+/** Display-unit number with one decimal ("139.5"). */
+const one = (lbs: number) => bwToDisplay(lbs).toFixed(1);
+const signed = (lbs: number) => (lbs > 0.049 ? '+' : lbs < -0.049 ? '−' : '') + bwToDisplay(Math.abs(lbs)).toFixed(1);
 
 export function WeightTab() {
   const { state, update } = useWout();
   const unit = useBwUnit();
   const entries = useMemo(() => [...(state.bodyweights ?? [])].sort((a, b) => b.recordedAt - a.recordedAt), [state.bodyweights]);
   const latest = latestBodyweight(state);
-  const [weight, setWeight] = useState(latest ?? 0);
-  const [when, setWhen] = useState('');
   const [range, setRange] = useState<number>(90);
   const [showAll, setShowAll] = useState(false);
+  const [sheet, setSheet] = useState<{ entry?: BwEntry } | null>(null);
 
   const now = Date.now();
-  const points = entries.filter(e => !range || e.recordedAt >= now - range * DAY).map(e => ({ at: e.recordedAt, value: bwToDisplay(e.weight), note: '' })).reverse();
+  const inRange = entries.filter(e => !range || e.recordedAt >= now - range * DAY);
+  const points = inRange.map(e => ({ at: e.recordedAt, value: bwToDisplay(e.weight), note: '' })).reverse();
   const monthAgo = entries.find(e => e.recordedAt <= now - 30 * DAY);
   const change = latest !== null && monthAgo ? latest - monthAgo.weight : null;
+  const rangeLabel = RANGES.find(([d]) => d === range)?.[2] ?? '';
+  const lowest = inRange.length ? inRange.reduce((a, b) => (b.weight < a.weight ? b : a)) : null;
+  const first = inRange.at(-1);
 
-  const log = () => {
-    const at = when ? new Date(when).getTime() : Date.now();
-    if (update(s => logBodyweight(s, weight, at))) setWhen('');
-  };
   const remove = (id: string) => update(s => {
     const bodyweights = (s.bodyweights ?? []).filter(e => e.id !== id);
     const next = { ...s, bodyweights };
@@ -38,54 +40,55 @@ export function WeightTab() {
 
   return (
     <>
-      <section className="hero">
-        <div className="row" style={{ alignItems: 'flex-end' }}>
-          <div className="grow">
-            <div className="stat"><div className="k">Bodyweight</div><div className="v xl">{latest !== null ? lb(bwToDisplay(latest)) : '–'}<small> {unit}</small></div></div>
+      <section className="card wt-hero" aria-label="Bodyweight">
+        <div className="wt-hero-top">
+          <div className="wt-k">Bodyweight</div>
+          <button className="btn sm tonal" onClick={() => setSheet({})}><Icon name="plus" size={16} stroke={2.6} />Log weight</button>
+        </div>
+        <div className="wt-hero-num">
+          <div className="wt-big">{latest !== null ? one(latest) : '–'}<small> {unit}</small></div>
+          {change !== null && <span className="wt-change">{signed(change)} {unit} · 30 days</span>}
+        </div>
+        {points.length ? <LineChart points={points} unit={unit} label="Bodyweight over time" /> : <div className="empty small">{entries.length ? 'No entries in this range.' : 'Log your weight to start a trend.'}</div>}
+        <div className="wt-hero-foot">
+          <div className="wt-range" role="radiogroup" aria-label="Range">
+            {RANGES.map(([d, label]) => <button key={label} role="radio" aria-checked={range === d} onClick={() => setRange(d)}>{label}</button>)}
           </div>
           <UnitSwitch />
-          {change !== null && (
-            <div className="stat" style={{ textAlign: 'right' }}>
-              <div className="k">30 days</div>
-              <div className="v">{change > 0 ? '+' : change < 0 ? '−' : ''}{lb(bwToDisplay(Math.abs(change)))}<small> {unit}</small></div>
-            </div>
-          )}
         </div>
-        <div className="row" style={{ marginTop: 10, gap: 6 }}>
-          <NumberInput key={unit} className="input" value={Math.round(bwToDisplay(weight) * 10) / 10} onCommit={n => setWeight(bwFromDisplay(n))} label={`Bodyweight in ${unit === 'kg' ? 'kilograms' : 'pounds'}`} max={unit === 'kg' ? 680 : 1500} />
-          <button className="btn primary" onClick={log} disabled={!weight}><Icon name="plus" size={16} stroke={2.6} />Log bodyweight</button>
-        </div>
-        <label className="row tiny" style={{ marginTop: 8, gap: 6, fontWeight: 600 }}>
-          <span>Measured</span>
-          <input type="datetime-local" className="input" style={{ height: 34, fontSize: 13, padding: '0 10px', width: 'auto', flex: 1 }}
-            value={when || dateTimeInput(now)} max={dateTimeInput(now)} onChange={e => setWhen(e.target.value)} />
-        </label>
       </section>
 
-      <section className="card hi">
-        <div className="row" style={{ justifyContent: 'space-between', marginBottom: 6 }}>
-          <h2 className="card-title">Trend</h2>
-          <div className="seg sm" style={{ width: 200 }}>
-            {RANGES.map(([d, label]) => <button key={label} aria-pressed={range === d} onClick={() => setRange(d)}>{label}</button>)}
-          </div>
+      {inRange.length > 1 && lowest && first && (
+        <div className="wt-tiles">
+          <div className="wt-tile a"><div className="k">Lowest</div><div className="v">{one(lowest.weight)}</div><div className="k">{shortDate(lowest.recordedAt)}</div></div>
+          <div className="wt-tile b"><div className="k">Average</div><div className="v">{one(inRange.reduce((n, e) => n + e.weight, 0) / inRange.length)}</div><div className="k">{rangeLabel}</div></div>
+          <div className="wt-tile c"><div className="k">Change</div><div className="v">{signed(inRange[0].weight - first.weight)}</div><div className="k">since {shortDate(first.recordedAt)}</div></div>
         </div>
-        {points.length ? <LineChart points={points} unit={unit} label="Bodyweight over time" /> : <div className="empty small">No entries in this range.</div>}
-      </section>
+      )}
 
       {entries.length > 0 && (
-        <>
-          <div className="section-label">Entries</div>
-          <div className="group">
-            {(showAll ? entries : entries.slice(0, 6)).map(e => (
-              <div key={e.id} className="list-row" style={{ minHeight: 46 }}>
-                <div className="grow"><span className="t">{fmtBw(e.weight)}</span> <span className="s">· {dayLabel(e.recordedAt)} {timeOfDay(e.recordedAt)}</span></div>
-                <button className="icon-btn plain sm" onClick={() => remove(e.id)} aria-label={`Delete ${fmtBw(e.weight)} entry`}><Icon name="trash" size={17} /></button>
-              </div>
-            ))}
+        <section className="wt-entries">
+          <h2 className="section-label">Entries {entries.length > 6 && <button className="wt-more" onClick={() => setShowAll(v => !v)}>{showAll ? 'Show fewer' : `See all ${entries.length}`}</button>}</h2>
+          <div className="group hist-group">
+            {(showAll ? entries : entries.slice(0, 6)).map(e => {
+              const i = entries.indexOf(e), prev = entries[i + 1];
+              const delta = prev ? e.weight - prev.weight : null;
+              return (
+                <button key={e.id} className="list-row wt-entry" onClick={() => setSheet({ entry: e })} aria-label={`${fmtBw(e.weight)}, ${dayLabel(e.recordedAt)} ${timeOfDay(e.recordedAt)}. Edit or delete`}>
+                  <span className="grow">
+                    <span className="t">{fmtBw(e.weight)}</span>
+                    <span className="s">{dayLabel(e.recordedAt)} · {timeOfDay(e.recordedAt)}</span>
+                  </span>
+                  {delta !== null && <span className={'wt-delta' + (delta > 0.049 ? ' up' : '')}>{signed(delta)}</span>}
+                  <Icon name="chevronRight" size={18} />
+                </button>
+              );
+            })}
           </div>
-          {entries.length > 6 && <button className="btn sm ghost" onClick={() => setShowAll(v => !v)}>{showAll ? 'Show fewer' : `Show all ${entries.length}`}</button>}
-        </>
+        </section>
       )}
+
+      {sheet && <WeightLogSheet entry={sheet.entry} onClose={() => setSheet(null)} onDelete={sheet.entry ? () => { const id = sheet.entry!.id; setSheet(null); remove(id); } : undefined} />}
     </>
   );
 }

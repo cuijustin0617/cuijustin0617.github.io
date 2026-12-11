@@ -3,19 +3,16 @@ import { muscleTraining, muscleNames, muscles, type Muscle } from '../../shared/
 import { addAccessibleExercise } from '../../shared/recommendations.ts';
 import { rankBigGroups } from '../../shared/big-groups.ts';
 import { BigGroupsCard } from '../components/BigGroups.tsx';
-import { sinceLabel } from '../../shared/big-groups.ts';
 import { Icon } from '../components/Icon.tsx';
-import { getStyle } from '../lib/theme.ts';
 import { useWout } from '../lib/store.tsx';
 import { go, useCatalog } from '../lib/hooks.ts';
 import { ago, lb } from '../lib/format.ts';
 import { BodyMap } from '../components/BodyMap.tsx';
 
 const DAY = 86_400_000;
-// The body map shows workload only; what to train next lives in the Balance card.
-const NO_DUE = new Set<string>();
 const PERIODS = { 7: { label: '7 days', scale: [5, 10] as [number, number] }, 30: { label: '30 days', scale: [15, 30] as [number, number] } };
 
+/** Sets by muscle: body map (workload only), the Balance row, then every trained muscle with a bar. */
 export function MusclesTab() {
   const { state, update } = useWout();
   const { catalog, name } = useCatalog();
@@ -24,8 +21,6 @@ export function MusclesTab() {
   const now = Date.now();
   const work = useMemo(() => muscleTraining(state, catalog, now - days * DAY, now, true), [state, catalog, days]);
   const bigGroups = useMemo(() => rankBigGroups(state, catalog, now), [state, catalog]);
-  // Highlight the big group trained longest ago (unless it's already in today's workout).
-  const next = bigGroups[0] && !bigGroups[0].inWorkout ? bigGroups[0] : null;
   const sets = Object.fromEntries(muscles.map(m => [m, work.entries[m].sets])) as Record<Muscle, number>;
   const ranked = muscles.filter(m => sets[m] > 0).sort((a, b) => sets[b] - sets[a]);
   const max = Math.max(1, ...ranked.map(m => sets[m]));
@@ -34,130 +29,63 @@ export function MusclesTab() {
   const add = (id: string) => { if (update(s => addAccessibleExercise(s, id))) go('workout'); };
   const summary = ranked.length ? `Most trained: ${ranked.slice(0, 3).map(m => `${muscleNames[m]} ${lb(sets[m])} sets`).join(', ')}.` : 'No training logged in this period.';
 
-  const listBlock = (ranked.length > 0 ? (
-        <div className="group">
+  return (
+    <>
+      <section className="pg-card pg-map-card">
+        <div className="pg-card-head">
+          <h2 className="pg-card-kicker">Sets by muscle</h2>
+          <label className="pg-select">
+            <span className="sr-only">Period</span>
+            <select value={days} onChange={e => setDays(Number(e.target.value) as 7 | 30)}>
+              <option value={7}>Last 7 days</option>
+              <option value={30}>Last 30 days</option>
+            </select>
+            <Icon name="chevronDown" size={15} stroke={2.4} />
+          </label>
+        </div>
+        <BodyMap sex={state.profile.sex} sets={sets} scale={scale} label={`Front and back body map. ${summary}`} />
+        <div className="pg-heat-legend">
+          <span><i className="h0" />0</span>
+          <span><i className="h1" />1–{scale[0] - 1}</span>
+          <span><i className="h2" />{scale[0]}–{scale[1] - 1}</span>
+          <span><i className="h3" />{scale[1]}+ sets</span>
+        </div>
+      </section>
+
+      <BigGroupsCard groups={bigGroups} onAdd={add} />
+
+      {ranked.length > 0 ? (
+        <section className="pg-list" aria-label={`Sets by muscle, last ${PERIODS[days].label}`}>
           {ranked.map(m => {
             const entry = work.entries[m];
             const isOpen = open === m;
             return (
-              <div key={m}>
-                <button className="list-row" style={{ minHeight: 44, display: 'grid', gridTemplateColumns: 'minmax(0, 1.15fr) minmax(0, 1fr) auto', gap: 12 }} onClick={() => setOpen(isOpen ? null : m)} aria-expanded={isOpen}>
-                  <span className="t ellipsis" style={{ fontSize: 14 }}>{muscleNames[m]}</span>
-                  <span className="bar" role="img" aria-label={`${lb(entry.sets)} sets`}><div style={{ width: `${(entry.sets / max) * 100}%` }} /></span>
-                  <span style={{ textAlign: 'right', fontWeight: 800, whiteSpace: 'nowrap', minWidth: 64 }}>{lb(entry.sets)} <span className="tiny muted" style={{ fontWeight: 600 }}>sets</span></span>
+              <div key={m} className="pg-muscle">
+                <button className="pg-row" onClick={() => setOpen(isOpen ? null : m)} aria-expanded={isOpen}>
+                  <span className="grow">
+                    <span className="pg-row-t ellipsis">{muscleNames[m]}</span>
+                    <span className="pg-bar" role="img" aria-label={`${lb(entry.sets)} sets`}><i style={{ width: `${(entry.sets / max) * 100}%` }} /></span>
+                  </span>
+                  <span className="pg-muscle-sets">{lb(entry.sets)} sets</span>
                 </button>
                 {isOpen && (
-                  <div style={{ padding: '0 14px 10px' }} className="small muted">
-                    Last trained {ago(entry.last)}.
+                  <div className="pg-muscle-detail">
+                    <div>Last trained {ago(entry.last)}.</div>
                     {Object.entries(entry.exercises).sort((a, b) => b[1] - a[1]).map(([id, v]) => (
-                      <div key={id} className="row" style={{ justifyContent: 'space-between' }}><span className="ellipsis">{name(id)}</span><span>{lb(v)}</span></div>
+                      <div key={id} className="pg-muscle-ex"><span className="ellipsis">{name(id)}</span><span>{lb(v)}</span></div>
                     ))}
                   </div>
                 )}
               </div>
             );
           })}
-        </div>
-      ) : (
-        <div className="card empty"><strong>Nothing logged in the last {PERIODS[days].label}</strong>Finished sets credit primary movers 1 set and supporting muscles ½.</div>
-      ));
-  const footnote = (
-    <p className="tiny muted" style={{ padding: '0 4px' }}>
-      Primary movers get 1 set, supporting muscles ½. Later exercises for the same body region on one day count 85% then 75%. This is a workload estimate, not a recovery model.
-    </p>
-  );
-
-  if (getStyle() === 'bento') {
-    const [most, ...others] = ranked;
-    const tileName = (m: Muscle) => (m === 'upper-back' ? 'Lats & back' : muscleNames[m]);
-    return (
-      <>
-        <section className="card hi">
-          <div className="row" style={{ justifyContent: 'space-between' }}>
-            <h2 className="card-title">Sets by muscle</h2>
-            <label className="bento-select">
-              <span className="sr-only">Period</span>
-              <select value={days} onChange={e => setDays(Number(e.target.value) as 7 | 30)}>
-                <option value={7}>Last 7 days</option>
-                <option value={30}>Last 30 days</option>
-              </select>
-              <Icon name="chevronDown" size={16} stroke={2.4} />
-            </label>
-          </div>
-          <BodyMap sex={state.profile.sex} sets={sets} due={NO_DUE} scale={scale}
-            label={`Front and back body map. ${summary}`} />
-          <div className="legend" style={{ marginTop: 6 }}>
-            <span><i style={{ background: 'var(--heat-0)', borderRadius: 6 }} />0</span>
-            <span><i style={{ background: 'var(--heat-1)', borderRadius: 6 }} />1–{scale[0] - 1}</span>
-            <span><i style={{ background: 'var(--heat-2)', borderRadius: 6 }} />{scale[0]}–{scale[1] - 1}</span>
-            <span><i style={{ background: 'var(--heat-3)', borderRadius: 6 }} />{scale[1]}+ sets</span>
-          </div>
         </section>
-
-        <div className="bento-due-row">
-          {next ? (
-            <section className="bento-tile peach bento-due">
-              <div className="bento-tile-title">{next.name} due</div>
-              <div className="tiny muted">{sinceLabel(next.daysAgo)} · {next.sets7d ? `${next.sets7d} set${next.sets7d === 1 ? '' : 's'} this week` : 'no sets this week'}</div>
-              {next.options[0] && (
-                <button className="btn sm bento-white-btn" onClick={() => add(next.options[0].id)}>
-                  <Icon name="plus" size={14} stroke={2.8} />{next.options[0].name}
-                </button>
-              )}
-            </section>
-          ) : (
-            <section className="bento-tile peach bento-due"><div className="bento-tile-title">All big groups in this workout</div></section>
-          )}
-          <section className="bento-tile lilac bento-most">
-            <div className="tiny" style={{ fontWeight: 700 }}>Most worked</div>
-            <div className="bento-tile-big">{most ? lb(sets[most]) : '0'}</div>
-            <div className="tiny" style={{ fontWeight: 700 }}>{most ? `${tileName(most)} sets` : 'No sets yet'}</div>
-          </section>
-        </div>
-
-        {others.length > 0 && (
-          <div className="bento-tiles-3">
-            {others.slice(0, 3).map((m, i) => (
-              <div key={m} className={'bento-tile ' + ['sky', 'mint', 'white'][i]}>
-                <div className="bento-tile-num">{lb(sets[m])}</div>
-                <div className="tiny" style={{ fontWeight: 700 }}>{tileName(m)}</div>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {ranked.length > 4 && <div className="section-label">All muscles</div>}
-        {ranked.length > 4 ? listBlock : ranked.length === 0 ? listBlock : null}
-        {footnote}
-      </>
-    );
-  }
-
-  return (
-    <>
-      <section className="card hi">
-        <div className="row" style={{ justifyContent: 'space-between' }}>
-          <h2 className="card-title">Sets by muscle</h2>
-          <div className="seg sm" style={{ width: 170 }}>
-            {([7, 30] as const).map(d => <button key={d} aria-pressed={days === d} onClick={() => setDays(d)}>{PERIODS[d].label}</button>)}
-          </div>
-        </div>
-        <BodyMap sex={state.profile.sex} sets={sets} due={NO_DUE} scale={scale}
-          label={`Front and back body map. ${summary}`} />
-        <div className="legend" style={{ marginTop: 6 }}>
-          <span><i style={{ background: 'var(--heat-0)' }} />0</span>
-          <span><i style={{ background: 'var(--heat-1)' }} />&lt;{scale[0]}</span>
-          <span><i style={{ background: 'var(--heat-2)' }} />{scale[0]}–{scale[1] - 1}</span>
-          <span><i style={{ background: 'var(--heat-3)' }} />{scale[1]}+ sets</span>
-        </div>
-      </section>
-
-      <BigGroupsCard groups={bigGroups} onAdd={add} />
-
-      {listBlock}
-      <p className="tiny muted" style={{ padding: '0 4px' }}>
+      ) : (
+        <div className="pg-card empty"><strong>Nothing logged in the last {PERIODS[days].label}</strong>Finished sets credit primary movers 1 set and supporting muscles ½.</div>
+      )}
+      {ranked.length > 0 && <p className="pg-foot">
         Primary movers get 1 set, supporting muscles ½. Later exercises for the same body region on one day count 85% then 75%. This is a workload estimate, not a recovery model.
-      </p>
+      </p>}
     </>
   );
 }

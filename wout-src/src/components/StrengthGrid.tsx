@@ -3,9 +3,10 @@ import { BIG_GROUPS, bigGroupOf, type BigGroupId } from '../../shared/big-groups
 import { levels } from '../../shared/workout.ts';
 import { isAddedWeight, isAssisted } from '../../shared/strength.ts';
 import { equipmentKind } from '../../shared/equipment.ts';
+import { shortExerciseName } from '../../shared/session-title.ts';
 import { lb, signedLb, shortDate } from '../lib/format.ts';
-import { LiftDetails, type Ranked } from './LiftRow.tsx';
-import { Sheet } from './Sheet.tsx';
+import { LiftSheet, pctText, type Ranked } from './LiftRow.tsx';
+import { Icon } from './Icon.tsx';
 
 const DAY = 86_400_000;
 const startOfDay = (at: number) => { const d = new Date(at); d.setHours(0, 0, 0, 0); return d.getTime(); };
@@ -18,36 +19,43 @@ export function levelBand(r: Ranked) {
   const labels = r.rankingKind === 'tier' ? r.exercise.benchmarkTier!.labels : levels;
   return Math.max(0, labels.indexOf(r.percentile.level));
 }
-const pct = (r: Ranked) => (r.percentile.label === '<5%' ? '<5' : r.percentile.label === '>95%' ? '>95' : String(Math.round(r.percentile.value)));
 
-const GROUP_LABEL: Record<BigGroupId, string> = { chest: 'Chest', 'vertical-back': 'Vertical back', 'horizontal-back': 'Horizontal back', hamstrings: 'Hamstrings', quads: 'Quads' };
-/** Ranked lifts grouped by big muscle group (in the five-group order), then everything else. */
+type GroupId = BigGroupId | 'arms' | 'other';
+const ARMS = new Set(['Shoulders', 'Biceps', 'Triceps', 'Forearms']);
+/** Ranked lifts grouped by big muscle group (in the five-group order), then shoulders & arms, then everything else. */
 export function groupRanked(ranked: Ranked[]) {
-  const groups: { id: BigGroupId | 'other'; label: string; lifts: Ranked[] }[] = [
-    ...BIG_GROUPS.map(g => ({ id: g.id, label: GROUP_LABEL[g.id], lifts: [] as Ranked[] })),
+  const groups: { id: GroupId; label: string; lifts: Ranked[] }[] = [
+    ...BIG_GROUPS.map(g => ({ id: g.id as GroupId, label: g.name, lifts: [] as Ranked[] })),
+    { id: 'arms', label: 'Shoulders & arms', lifts: [] },
     { id: 'other', label: 'Other', lifts: [] },
   ];
-  for (const r of ranked) (groups.find(g => g.id === (bigGroupOf(r.exercise) ?? 'other')) ?? groups[groups.length - 1]).lifts.push(r);
+  for (const r of ranked) {
+    const id: GroupId = bigGroupOf(r.exercise) ?? (ARMS.has(r.exercise.bodypart) ? 'arms' : 'other');
+    groups.find(g => g.id === id)!.lifts.push(r);
+  }
   return groups.filter(g => g.lifts.length > 0);
 }
 
 const DENSITIES = ['roomy', 'compact', 'mini', 'micro'] as const;
 
 /**
- * Grid of every ranked lift, boxed by big muscle group: est. 1RM, the set that achieved it, colored by
- * strength level, record age in the corner. Tiles shrink until the whole grid fits above the nav bar.
+ * Grid of every ranked lift, boxed by big muscle group: short name, est. 1RM, the set that achieved it,
+ * colored by strength level, days since the record in the corner. Tiles shrink until the whole grid
+ * fits above the nav bar.
  */
 export function StrengthGrid({ ranked, sexLabel }: { ranked: Ranked[]; sexLabel: string }) {
   const [detail, setDetail] = useState<Ranked | null>(null);
   const [density, setDensity] = useState(0);
-  const [viewport, setViewport] = useState(() => (typeof window === 'undefined' ? 0 : window.innerHeight));
+  const [viewport, setViewport] = useState(() => (typeof window === 'undefined' ? { h: 0, w: 390 } : { h: window.innerHeight, w: window.innerWidth }));
   const box = useRef<HTMLDivElement>(null);
   const now = Date.now();
   const groups = useMemo(() => groupRanked(ranked), [ranked]);
+  // Four tile columns on a phone; three on very narrow screens so numbers still fit.
+  const cols = viewport.w < 360 ? 3 : 4;
 
   useLayoutEffect(() => {
     // Re-fit from the roomiest size when the window changes or web fonts finish loading.
-    const refit = () => { setDensity(0); setViewport(v => (v === window.innerHeight ? v + 0.001 : window.innerHeight)); };
+    const refit = () => { setDensity(0); setViewport(v => ({ w: window.innerWidth, h: v.h === window.innerHeight ? v.h + 0.001 : window.innerHeight })); };
     window.addEventListener('resize', refit);
     let live = true;
     document.fonts?.ready.then(() => { if (live) refit(); });
@@ -66,40 +74,41 @@ export function StrengthGrid({ ranked, sexLabel }: { ranked: Ranked[]; sexLabel:
 
   return (
     <>
-      <div className="sg-legend" aria-label="Color by strength level">
-        {levels.map((l, i) => <span key={l}><i className={'lvl-' + i} />{l === 'Intermediate' ? 'Intermed.' : l}</span>)}
+      <div className="pg-legend" aria-label="Color by strength level">
+        {levels.map((l, i) => <span key={l}><i className={'lvl-' + i} />{cols < 4 && l === 'Intermediate' ? 'Intermed.' : l}</span>)}
       </div>
-      <div ref={box} className={'sg-groups ' + DENSITIES[density]}>
+      <div ref={box} className={'pg-grid ' + DENSITIES[density]} style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
         {groups.map(g => {
-          const cols = Math.min(3, g.lifts.length);
+          const span = Math.min(cols, g.lifts.length);
           return (
-            <section key={g.id} className="sg-group" aria-label={g.label} style={{ gridColumn: `span ${cols}`, gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
+            <section key={g.id} className="sg-group" aria-label={g.label} style={{ gridColumn: `span ${span}` }}>
               <h3 className="sg-group-label">{g.label}</h3>
-              {g.lifts.map(r => {
-                const added = isAddedWeight(r.exercise);
-                const perHand = equipmentKind(r.exercise) === 'dumbbell';
-                const ago = daysAgoLabel(r.at, now);
-                return (
-                  <button key={r.exercise.id} className={'sg-tile lvl-' + levelBand(r)} onClick={() => setDetail(r)}
-                    aria-label={`${r.exercise.name}: est. 1RM ${added ? signedLb(r.estimatedMax) : lb(r.estimatedMax, 0)} lb from ${lb(r.set.weight)}${isAssisted(r.exercise) ? ' lb assistance' : ''} by ${r.set.reps} on ${shortDate(r.at)}, ${r.percentile.level}${r.rankingKind === 'tier' ? '' : `, ${pct(r)} percentile`}. Record set ${ago === 'today' ? 'today' : ago + ' ago'}.`}>
-                    <span className="sg-ago" title={`Record set ${shortDate(r.at)}`}>{ago}</span>
-                    <span className="sg-name">{r.exercise.name}</span>
-                    <span className="sg-max">{added ? signedLb(r.estimatedMax) : lb(r.estimatedMax, 0)}<small>{perHand ? ' /hand' : ' lb'}</small></span>
-                    <span className="sg-set">{isAssisted(r.exercise) ? '−' : ''}{lb(r.set.weight)}{added && !isAssisted(r.exercise) ? '+' : ''}×{r.set.reps} · {r.rankingKind === 'tier' ? r.percentile.level.slice(0, 5) + '.' : pct(r) + '%'}{r.rankingKind === 'proxy' ? '*' : ''}</span>
-                  </button>
-                );
-              })}
+              <div className="sg-tiles" style={{ gridTemplateColumns: `repeat(${span}, minmax(0, 1fr))` }}>
+                {g.lifts.map(r => {
+                  const added = isAddedWeight(r.exercise);
+                  const assisted = isAssisted(r.exercise);
+                  const perHand = equipmentKind(r.exercise) === 'dumbbell';
+                  const ago = daysAgoLabel(r.at, now);
+                  const bw = added && Math.abs(r.estimatedMax) < 0.5;
+                  return (
+                    <button key={r.exercise.id} className={'sg-tile lvl-' + levelBand(r)} onClick={() => setDetail(r)} data-lift={r.exercise.name}
+                      aria-label={`${r.exercise.name}: est. 1RM ${added ? signedLb(r.estimatedMax) : lb(r.estimatedMax, 0)} lb from ${lb(r.set.weight)}${assisted ? ' lb assistance' : ''} by ${r.set.reps} on ${shortDate(r.at)}, ${r.percentile.level}${r.rankingKind === 'tier' ? '' : `, ${pctText(r)} percentile`}${r.rankingKind === 'proxy' ? ' (estimate)' : ''}. Record set ${ago === 'today' ? 'today' : ago + ' ago'}.`}>
+                      <span className="sg-name">{shortExerciseName(r.exercise)}</span>
+                      <span className="sg-max">{bw ? 'BW' : added ? signedLb(r.estimatedMax) : lb(r.estimatedMax, 0)}<small>{bw ? '' : perHand ? ' lb/hand' : ' lb'}</small></span>
+                      <span className="sg-foot">
+                        <span className="sg-set">{assisted ? '−' : added && r.set.weight ? '+' : ''}{added && !r.set.weight ? '' : lb(r.set.weight)}×{r.set.reps}{r.rankingKind === 'proxy' ? '*' : ''}</span>
+                        <span className="sg-ago" title={`Record set ${shortDate(r.at)}`}>{ago}</span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
             </section>
           );
         })}
       </div>
-      {ranked.some(r => r.rankingKind === 'proxy') && <div className="tiny muted" style={{ padding: '0 4px' }}>* estimated from a proxy lift</div>}
-      {detail && (
-        <Sheet title={detail.exercise.name} onClose={() => setDetail(null)}>
-          <div className="small muted">Best est. 1RM from {lb(detail.set.weight)} × {detail.set.reps} on {shortDate(detail.at)} · {detail.percentile.level}</div>
-          <LiftDetails r={detail} sexLabel={sexLabel} />
-        </Sheet>
-      )}
+      <div className="pg-grid-note">Tile = best est. 1RM · set that hit it · days since that record{ranked.some(r => r.rankingKind === 'proxy') ? ' · * estimate' : ''}</div>
+      {detail && <LiftSheet r={detail} sexLabel={sexLabel} onClose={() => setDetail(null)} />}
     </>
   );
 }
@@ -113,9 +122,9 @@ export function useStrengthView() {
 
 export function ViewToggle({ view, onChange }: { view: 'list' | 'grid'; onChange: (v: 'list' | 'grid') => void }) {
   return (
-    <div className="seg sm view-toggle" role="radiogroup" aria-label="Strength view">
-      <button role="radio" aria-checked={view === 'list'} aria-pressed={view === 'list'} onClick={() => onChange('list')}>List</button>
-      <button role="radio" aria-checked={view === 'grid'} aria-pressed={view === 'grid'} onClick={() => onChange('grid')}>Grid</button>
+    <div className="pg-seg pill view-toggle" role="radiogroup" aria-label="Strength view">
+      <button role="radio" aria-checked={view === 'list'} onClick={() => onChange('list')}><Icon name="list" size={15} stroke={2.4} />List</button>
+      <button role="radio" aria-checked={view === 'grid'} onClick={() => onChange('grid')}><Icon name="grid" size={15} stroke={2.4} />Grid</button>
     </div>
   );
 }

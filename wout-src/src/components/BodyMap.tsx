@@ -10,19 +10,19 @@ const VIEWBOX = { male: '0 95 1445 1280', female: '0 0 1473 1450' };
 
 export const heatLevel = (sets: number, scale: [number, number]) => (sets <= 0 ? 0 : sets < scale[0] ? 1 : sets < scale[1] ? 2 : 3);
 
-export const BodyMap = memo(function BodyMap({ sex, sets, due, scale, label }: {
-  sex: 'male' | 'female'; sets: Partial<Record<Muscle, number>>; due: Set<string>; scale: [number, number]; label: string;
+/**
+ * Front and back body map shaded by sets per muscle (workload only — no "due" colour; what to train
+ * next lives in the Balance row). `due` is accepted for older callers and ignored.
+ */
+export const BodyMap = memo(function BodyMap({ sex, sets, scale, label }: {
+  sex: 'male' | 'female'; sets: Partial<Record<Muscle, number>>; due?: Set<string>; scale: [number, number]; label: string;
 }) {
   const map = maps[sex];
-  const fill = (muscle: string) => {
-    if (BODY.has(muscle)) return 'var(--body)';
-    if (due.has(muscle)) return 'var(--heat-due)';
-    return `var(--heat-${heatLevel(sets[muscle as Muscle] ?? 0, scale)})`;
-  };
+  const fill = (muscle: string) => (BODY.has(muscle) ? 'var(--body)' : `var(--heat-${heatLevel(sets[muscle as Muscle] ?? 0, scale)})`);
   return (
     <svg className="body-map" viewBox={VIEWBOX[sex]} role="img" aria-label={label}>
       {(['front', 'back'] as const).map(side => Object.entries(map[side].p).map(([muscle, list]) => list.map((d, i) => (
-        <path key={`${side}-${muscle}-${i}`} d={d} fill={fill(muscle)} stroke="var(--bg)" strokeWidth="3" strokeLinejoin="round" />
+        <path key={`${side}-${muscle}-${i}`} d={d} fill={fill(muscle)} stroke="var(--pg-card, var(--bg))" strokeWidth="3" strokeLinejoin="round" />
       ))))}
     </svg>
   );

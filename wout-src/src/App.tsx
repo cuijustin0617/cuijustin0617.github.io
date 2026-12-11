@@ -98,7 +98,7 @@ function Shell() {
         {(sync === 'offline' || sync === 'error') && <div className="banner info" role="status">{syncMessage}</div>}
         {route === 'workout' && <WorkoutScreen onAddExercise={() => setPicking(true)} onFinished={finished} />}
         {route === 'progress' && <ProgressScreen tab={sub ?? 'strength'} />}
-        {route === 'history' && <HistoryScreen />}
+        {route === 'history' && <HistoryScreen sessionId={sub} />}
         {route === 'exercises' && <ExercisesScreen />}
         {route === 'profile' && <ProfileScreen />}
         {!['workout', 'progress', 'history', 'exercises', 'profile'].includes(route) && <div className="card empty"><strong>Page not found</strong><a href="#/workout">Go to workout</a></div>}
