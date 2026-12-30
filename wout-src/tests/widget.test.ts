@@ -4,6 +4,7 @@ import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 import { catalog } from '../shared/catalog.ts';
 import { emptyState } from '../shared/workout.ts';
+import { suggestRoutine } from '../shared/routine.ts';
 import { widgetSummary, type WidgetSummary } from '../shared/widget-summary.ts';
 import { sampleState } from './sample-state.ts';
 
@@ -15,16 +16,41 @@ const NOW = new Date(2026, 11, 30, 12).getTime(); // a Wednesday, local time
 
 test('summary holds only what the widget shows', () => {
   const state = sampleState(NOW);
+  state.bodyweights![0].weight = 171.3; state.profile = { sex: 'male', bodyweight: 171.3 };
   state.history.at(-1)!.note = 'SECRET NOTE';
   const s = widgetSummary(state, catalog, [], NOW), text = JSON.stringify(s);
-  assert.deepEqual(Object.keys(s).sort(), ['groups', 'last', 'lifts', 'sessions', 'v']);
-  assert.ok(!/SECRET|bodyweight|165|s\d+e\d/.test(text), 'no note, bodyweight or ids');
+  assert.deepEqual(Object.keys(s).sort(), ['groups', 'last', 'lifts', 'log', 'plan', 'sessions', 'v']);
+  assert.ok(!/SECRET|bodyweight|171|s\d+e\d/.test(text), 'no note, bodyweight or ids');
   assert.ok(text.length < 20_000);
   assert.equal(s.groups.length, 5);
   assert.equal(s.groups[0].id, 'hamstrings');
   assert.equal(s.groups[0].tip, 'Romanian Deadlift');
   assert.ok(s.lifts.length > 0 && s.lifts.every(l => l.level >= 0 && l.level <= 5));
   assert.equal(s.last!.at, Math.max(...state.history.map(h => h.finishedAt!)));
+});
+test('sets, plan, recent workouts and next levels match the log', () => {
+  const state = sampleState(NOW), s = widgetSummary(state, catalog, [], NOW);
+  const byDate = [...state.history].sort((a, b) => b.finishedAt! - a.finishedAt!);
+  assert.deepEqual(s.log.map(l => l.at), byDate.slice(0, 5).map(h => h.finishedAt));
+  for (const [i, h] of byDate.slice(0, 5).entries()) assert.equal(s.log[i].sets, h.exercises.flatMap(e => e.sets).length);
+  assert.ok(s.sessions.every(([at, , sets]) => sets === state.history.find(h => h.finishedAt === at)!.exercises.flatMap(e => e.sets).length));
+  // Chest sets in the last 7 calendar days, counted by hand from the log
+  const from = new Date(2026, 11, 24).getTime(), chest = new Set(['bench-press', 'incline-dumbbell-bench-press']);
+  const byHand = state.history.flatMap(h => h.exercises).filter(e => chest.has(e.exerciseId)).flatMap(e => e.sets).filter(x => x.completedAt! >= from).length;
+  assert.ok(byHand > 0);
+  assert.equal(mod.facts(s, NOW).groups.find((g: any) => g.id === 'chest').sets7, byHand);
+  const routine = suggestRoutine(state, catalog, NOW)!;
+  assert.deepEqual(s.plan.map(p => [p.name, p.sets]), routine.items.map(i => [i.exercise.name, i.sets.length]));
+  const rdl = state.history.flatMap(h => h.exercises).filter(e => e.exerciseId === 'romanian-deadlift').at(-1)!.sets[0];
+  assert.equal(s.groups[0].top, `${rdl.weight} × ${rdl.reps}`);
+  for (const l of s.lifts) if (l.next) assert.match(l.next, /^[1-9]\d* lb to (Beginner|Novice|Intermediate|Advanced|Elite)$/);
+  assert.ok(s.lifts.some(l => l.next));
+});
+test('usual sets per week ignores this week and weeks before the first workout', () => {
+  const at = (d: number) => NOW - d * DAY, base = { v: 1, groups: [], lifts: [], last: null };
+  const f = mod.facts({ ...base, sessions: [[at(1), 0, 5], [at(7), 0, 20], [at(14), 0, 10]] }, NOW);
+  assert.equal(f.weekSets, 5); assert.equal(f.usualSets, 15);
+  assert.equal(mod.facts({ ...base, sessions: [[at(1), 0, 5]] }, NOW).usualSets, 0);
 });
 test('a very long log still fits the database limit', () => {
   const s = widgetSummary(sampleState(NOW, 260), catalog, [], NOW);
@@ -56,7 +82,8 @@ test('text is readable in every theme, light and dark', () => {
   const ratio = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
   for (const [name, p] of Object.entries<any>(mod.PALETTES)) for (const m of [0, 1]) {
     for (const tone of ['ink', 'sub', 'meta', 'accent']) assert.ok(ratio(p[tone][m], p.bg[m]) >= 4.5, `${name} ${m} ${tone} ${ratio(p[tone][m], p.bg[m]).toFixed(2)}`);
-    for (const [ink, on] of [['bg', 'fill'], ['ink', 'soft'], ['meta', 'track']]) assert.ok(ratio(p[ink][m], p[on][m]) >= 4.5, `${name} ${m} ${ink} on ${on} ${ratio(p[ink][m], p[on][m]).toFixed(2)}`);
+    for (const [ink, on] of [['bg', 'fill'], ['ink', 'soft'], ['meta', 'track'], ['ink', 'tile'], ['meta', 'tile'], ['accent', 'tile']]) assert.ok(ratio(p[ink][m], p[on][m]) >= 4.5, `${name} ${m} ${ink} on ${on} ${ratio(p[ink][m], p[on][m]).toFixed(2)}`);
+    p.levels.forEach((l: string[], i: number) => assert.ok(ratio(l[m * 2], l[m * 2 + 1]) >= 4.5, `${name} ${m} level ${i + 1} ${ratio(l[m * 2], l[m * 2 + 1]).toFixed(2)}`));
   }
 });
 
@@ -115,6 +142,17 @@ test('new accounts and accounts with no ranked lifts draw too', async () => {
   assert.equal(unranked.lifts.length, 0);
   for (const s of [empty, unranked]) for (const family of families) for (const style of mod.STYLES) {
     const r = await phone().run({ code, reply: { look: '', summary: s } }, { family, parameter: style });
+    assert.deepEqual(r.errors, []); assert.ok(!r.texts.some(t => /undefined|null|NaN/.test(t)), r.texts.join('|'));
+  }
+});
+test('a summary saved by the previous app version still draws', async () => {
+  const old = JSON.parse(JSON.stringify(summary));
+  delete old.log; delete old.plan; old.lifts.length = 6;
+  old.sessions = old.sessions.map((x: number[]) => x.slice(0, 2));
+  for (const g of old.groups) { delete g.top; delete g.recent; }
+  for (const l of old.lifts) { delete l.short; delete l.next; }
+  for (const family of families) for (const style of mod.STYLES) {
+    const r = await phone().run({ code, reply: { look: '', summary: old } }, { family, parameter: style });
     assert.deepEqual(r.errors, []); assert.ok(!r.texts.some(t => /undefined|null|NaN/.test(t)), r.texts.join('|'));
   }
 });

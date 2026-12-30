@@ -97,6 +97,7 @@ Home Screen and Lock Screen widget, drawn by the free [Scriptable](https://apps.
 - **Each person:** Profile › iPhone widget → pick a style → Turn on → Copy my script → paste into Scriptable. No sign-in in the widget.
 - **How it syncs:** after each save the app writes a small summary (`shared/widget-summary.ts`) to `wout_widgets`. The pasted script (`widget/loader.js`) holds a private read-only link to that summary and downloads the design (`widget/wout-widget.js`, published as `wout/widget.min.js`), so design changes need no re-pasting.
 - **Looks:** `next`, `calendar`, `strength`, `minimal` × `glacier`, `violet`, `expressive` × `auto`, `light`, `dark`. Picked in Profile, or per widget in Scriptable's Parameter box (e.g. `calendar violet dark`).
+- **Sizes:** small is the headline. Medium and large add the suggested workout, sets per group in 7 days, a 4-week calendar with sets per week, recent workouts, and the strength grid. A widget still showing a summary from an older app version falls back to what it has until Wout is opened.
 - **Preview:** `src/lib/scriptable-preview.ts` runs the same widget code in the browser.
 - **Tests:** `npm test` (includes the pasted script in a simulated Scriptable), `npm run test:sql` (access rules on a throwaway Postgres), `tests/e2e/widget.e2e.cjs`.
 

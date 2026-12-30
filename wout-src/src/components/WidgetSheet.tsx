@@ -111,7 +111,7 @@ export function WidgetSheet({ onClose }: { onClose: () => void }) {
           {!row ? (
             <>
               <button className="btn cta" disabled={busy} onClick={() => void turnOn()}>{busy ? 'Turning on…' : 'Turn on widget'}</button>
-              <p className="wd-small">Makes a private link that shows only what’s in the previews: muscle groups, workout days, last workout and top lifts. It can’t sign in or change anything, and you can turn it off here.</p>
+              <p className="wd-small">Makes a private link that shows only what’s in the previews: muscle groups, workout days, recent workouts, your suggested workout and top lifts. It can’t sign in or change anything, and you can turn it off here.</p>
             </>
           ) : (
             <>
