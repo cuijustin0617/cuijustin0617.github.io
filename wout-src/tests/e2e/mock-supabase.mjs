@@ -13,6 +13,7 @@ const serverValid = new Function(`const MEDIA = ['image/jpeg','image/png','image
 const [dist, port = '9000', confirm = 'auto'] = process.argv.slice(2);
 const users = new Map(), tokens = new Map(), rows = new Map();
 const aiLog = [];
+const widgets = new Map(); // user id -> { token, look, summary } (rules are tested for real in tests/sql)
 const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url');
 const jwt = sub => `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub, role: 'authenticated', exp: Math.floor(Date.now() / 1000) + 3600, aud: 'authenticated' })}.sig`;
 const session = u => { const t = jwt(u.id); tokens.set(t, u.id); return { access_token: t, refresh_token: randomUUID(), token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, user: pub(u) }; };
@@ -48,6 +49,23 @@ http.createServer(async (req, res) => {
     if (json.p_revision === 0 && !r) { rows.set(uid, { data: json.p_data, revision: 1 }); return send(res, 200, { revision: 1, conflict: false }); }
     if (r && r.revision === json.p_revision) { r.data = json.p_data; r.revision++; return send(res, 200, { revision: r.revision, conflict: false }); }
     return send(res, 200, { revision: json.p_revision, conflict: true });
+  }
+  if (p === '/sb/rest/v1/wout_widgets') {
+    if (process.env.NO_WIDGETS) return send(res, 404, { code: 'PGRST205', message: "Could not find the table 'public.wout_widgets' in the schema cache" });
+    if (!uid) return send(res, 401, { code: 'PGRST301', message: 'JWT expired' });
+    const one = (req.headers.accept ?? '').includes('vnd.pgrst.object'), w = widgets.get(uid);
+    if (req.method === 'GET') return send(res, 200, one ? w : w ? [{ token: w.token, look: w.look }] : []);
+    if (req.method === 'POST') {
+      if (w) return send(res, 409, { code: '23505', message: 'duplicate key' });
+      const made = { token: (randomUUID() + randomUUID()).replaceAll('-', ''), look: json.look, summary: json.summary };
+      widgets.set(uid, made); return send(res, 201, { token: made.token, look: made.look });
+    }
+    if (req.method === 'PATCH') { if (w) Object.assign(w, json); return send(res, 204, ''); }
+    if (req.method === 'DELETE') { widgets.delete(uid); return send(res, 204, ''); }
+  }
+  if (p === '/sb/rest/v1/rpc/wout_widget') {
+    const w = [...widgets.values()].find(w => w.token === json.p_token);
+    return send(res, 200, w ? { look: w.look, summary: w.summary } : 'null');
   }
   // Stand-in for the Claude edge function (MOCK_AI=1): echoes the model and returns Markdown.
   if (p === '/sb/functions/v1/ai') {

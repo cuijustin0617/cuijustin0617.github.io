@@ -10,7 +10,7 @@ const [BASE, DATA, OUT] = process.argv.slice(2);
   await p.fill('#name', 'S'); await p.fill('#email', 't' + Date.now() + '@x.com'); await p.fill('#password', 'longenough1');
   await p.getByRole('button', { name: 'Create account' }).last().tap();
   await p.setInputFiles('input[aria-label="Import wout-workouts.json"]', DATA);
-  await p.getByText(/Imported 10 workouts/).waitFor();
+  await p.getByText(/Imported \d+ workouts/).waitFor();
   await p.getByRole('button', { name: 'Repeat' }).first().tap();
   await p.getByRole('button', { name: 'Complete set 1' }).first().tap();
   await p.getByRole('button', { name: 'Complete set 2' }).first().tap();

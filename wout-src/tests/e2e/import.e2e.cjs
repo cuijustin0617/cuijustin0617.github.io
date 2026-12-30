@@ -16,7 +16,7 @@ const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')
   await p.fill('#name', 'Sam Lee'); await p.fill('#email', 'i' + Date.now() + '@x.com'); await p.fill('#password', 'longenough1');
   await p.getByRole('button', { name: 'Create account' }).last().click();
   await p.setInputFiles('input[aria-label="Import wout-workouts.json"]', DATA);
-  await p.getByText(/Imported 10 workouts/).waitFor();
+  await p.getByText(/Imported \d+ workouts/).waitFor();
   const today = await p.evaluate(() => Date.now());
   const day = n => ymd(new Date(today - n * 86400000));
   const historyCount = async () => (await (await p.request.get(BASE + '/__rows')).json()).map(r => r.data.history.length).at(-1);

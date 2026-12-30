@@ -88,3 +88,18 @@ Sign in, open **Profile → Import workouts**, and choose the `wout-workouts.jso
 ## Credits
 
 Strength standards: Strength Level community data (see `data/provenance/`). CMU Chest Press is a bench-equivalent estimate, not population data. Body diagrams: [MuscleMap](https://github.com/melihcolpan/MuscleMap) by Melih Colpan, MIT (`data/MUSCLEMAP-LICENSE.md`).
+
+## iPhone widget
+
+Home Screen and Lock Screen widget, drawn by the free [Scriptable](https://apps.apple.com/app/scriptable/id1405459188) app.
+
+- **Turn it on for the site (once):** run `supabase/widget.sql` in Supabase → SQL Editor. Until then, Profile › iPhone widget says it isn't switched on.
+- **Each person:** Profile › iPhone widget → pick a style → Turn on → Copy my script → paste into Scriptable. No sign-in in the widget.
+- **How it syncs:** after each save the app writes a small summary (`shared/widget-summary.ts`) to `wout_widgets`. The pasted script (`widget/loader.js`) holds a private read-only link to that summary and downloads the design (`widget/wout-widget.js`, published as `wout/widget.min.js`), so design changes need no re-pasting.
+- **Looks:** `next`, `calendar`, `strength`, `minimal` × `glacier`, `violet`, `expressive` × `auto`, `light`, `dark`. Picked in Profile, or per widget in Scriptable's Parameter box (e.g. `calendar violet dark`).
+- **Preview:** `src/lib/scriptable-preview.ts` runs the same widget code in the browser.
+- **Tests:** `npm test` (includes the pasted script in a simulated Scriptable), `npm run test:sql` (access rules on a throwaway Postgres), `tests/e2e/widget.e2e.cjs`.
+
+## Static files
+
+`static/` holds icons, the manifest and a blank `config.min.js` (Vite's public folder; not named `public/` because the site's `.gitignore` skips that name). When deploying, keep the live `wout/config.min.js`.

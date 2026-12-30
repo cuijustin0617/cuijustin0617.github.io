@@ -15,7 +15,7 @@ const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) failure
   await p.fill('#name', 'Sam Lee'); await p.fill('#email', email); await p.fill('#password', 'longenough1');
   await p.getByRole('button', { name: 'Create account' }).last().click();
   await p.setInputFiles('input[aria-label="Import wout-workouts.json"]', DATA);
-  await p.getByText(/Imported 10 workouts/).waitFor();
+  await p.getByText(/Imported \d+ workouts/).waitFor();
 
   // Bottom-right button: add exercise on Workout, coach elsewhere; library moved to the top bar.
   ok(await p.locator('.fab').getAttribute('aria-label') === 'Add exercise', 'Workout keeps the add/search exercise button');

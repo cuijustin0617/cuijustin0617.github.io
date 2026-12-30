@@ -8,10 +8,12 @@ import type { Ranked } from '../components/LiftRow.tsx';
 const key = (userId: string) => 'wout-featured-' + userId;
 export const FEATURED_MAX = 3;
 
+export function readFeatured(userId: string): string[] | null {
+  try { const v = JSON.parse(localStorage.getItem(key(userId)) ?? 'null'); return Array.isArray(v) ? v.filter(x => typeof x === 'string').slice(0, FEATURED_MAX) : null; } catch { return null; }
+}
+
 export function useFeaturedLifts(userId: string) {
-  const [ids, setIds] = useState<string[] | null>(() => {
-    try { const v = JSON.parse(localStorage.getItem(key(userId)) ?? 'null'); return Array.isArray(v) ? v.filter(x => typeof x === 'string').slice(0, FEATURED_MAX) : null; } catch { return null; }
-  });
+  const [ids, setIds] = useState<string[] | null>(() => readFeatured(userId));
   const save = useCallback((next: string[] | null) => {
     setIds(next);
     try { next ? localStorage.setItem(key(userId), JSON.stringify(next)) : localStorage.removeItem(key(userId)); } catch { /* private mode */ }

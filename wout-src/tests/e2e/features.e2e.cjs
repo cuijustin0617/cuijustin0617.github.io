@@ -14,7 +14,7 @@ const overflow = p => p.evaluate(() => document.documentElement.scrollWidth - wi
   await p.fill('#name', 'Sam Lee'); await p.fill('#email', 't' + Date.now() + '@x.com'); await p.fill('#password', 'longenough1');
   await p.getByRole('button', { name: 'Create account' }).last().click();
   await p.setInputFiles('input[aria-label="Import wout-workouts.json"]', DATA);
-  await p.getByText(/Imported 10 workouts/).waitFor();
+  await p.getByText(/Imported \d+ workouts/).waitFor();
 
   // ---- Suggested routine
   const card = p.getByRole('region', { name: 'Suggested workout' });

@@ -133,7 +133,40 @@ const supa = {
   },
 };
 
+export type WidgetRow = { token: string; look: string };
+/** iPhone widget (supabase/widget.sql). Supabase only; `missing` = that script hasn't been run on the project yet. */
+export class WidgetsMissing extends Error {}
+const widgetFail = (error: any): never => {
+  if (error?.code === 'PGRST205' || error?.code === '42P01' || error?.code === 'PGRST202') throw new WidgetsMissing('Widgets are not set up on this site yet.');
+  return fail(error, 'Could not reach your widget settings.');
+};
+const widget = {
+  available: kind === 'supabase' && hasKeys,
+  endpoint: { url: `${config.supabaseUrl}/rest/v1/rpc/wout_widget`, key: config.supabaseAnonKey ?? '' },
+  async get(userId: string): Promise<WidgetRow | null> {
+    const { data, error } = await supa.client().from('wout_widgets').select('token, look').eq('user_id', userId).maybeSingle();
+    if (error) widgetFail(error);
+    return data;
+  },
+  async create(userId: string, summary: object, look: string): Promise<WidgetRow> {
+    const { data, error } = await supa.client().from('wout_widgets').insert({ user_id: userId, summary, look }).select('token, look').single();
+    // Turned on from another device in the meantime: use that one.
+    if (error?.code === '23505') { const row = await widget.get(userId); if (row) return row; }
+    if (error) widgetFail(error);
+    return data!;
+  },
+  async update(userId: string, patch: { summary?: object; look?: string }) {
+    const { error } = await supa.client().from('wout_widgets').update(patch).eq('user_id', userId);
+    if (error) widgetFail(error);
+  },
+  async remove(userId: string) {
+    const { error } = await supa.client().from('wout_widgets').delete().eq('user_id', userId);
+    if (error) widgetFail(error);
+  },
+};
+
 export const api = {
+  widget,
   kind,
   /** False on a Supabase deployment whose config.min.js has no keys yet. */
   configured: kind === 'server' || hasKeys,

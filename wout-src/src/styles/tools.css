@@ -252,3 +252,25 @@
 .auth-msg { padding: 10px 14px; border-radius: 16px; font-size: 13px; line-height: 18px; font-weight: 600; }
 .auth-msg.error { background: var(--error-c); color: var(--on-error-c, var(--error)); }
 .auth-msg.info { background: var(--secondary-c); color: var(--on-secondary-c); }
+
+/* ---------- iPhone widget setup (Profile › iPhone widget) ---------- */
+.wd { display: flex; flex-direction: column; gap: 12px; }
+.wd-stage { display: grid; place-items: center; min-height: 190px; padding: 16px 12px; border-radius: 22px; background: linear-gradient(160deg, var(--primary-c), var(--track)); box-sizing: border-box; overflow: hidden; }
+.wd-stage.lock { background: linear-gradient(160deg, #26364a, #0f1722); }
+.wd-stage > div > div { box-shadow: 0 8px 24px rgba(15, 25, 40, 0.14); }
+.wd-stage.lock > div > div { box-shadow: none; }
+.wd .seg { display: flex; } .wd .seg > button { flex: 1; min-width: 0; white-space: nowrap; }
+.wd-styles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.wd-style { display: flex; flex-direction: column; gap: 1px; padding: 11px 13px; border-radius: 16px; background: var(--surface-hi); color: var(--ink); text-align: left; }
+.wd-style[aria-checked="true"] { box-shadow: inset 0 0 0 2px var(--primary); }
+.wd-style .t { font-size: 14.5px; font-weight: 800; } .wd-style .s { font-size: 12px; line-height: 1.3; color: var(--ink-3); }
+.wd-small, .wd-note { margin: 0; font-size: 13px; line-height: 1.45; color: var(--ink-2); }
+.wd-small code { font-size: 12.5px; font-weight: 700; color: var(--ink); background: var(--surface-hi); padding: 2px 6px; border-radius: 6px; }
+.wd-steps-title { font-size: 15px; font-weight: 800; margin-top: 4px; }
+.wd-steps { list-style: none; counter-reset: wd; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.wd-steps li { counter-increment: wd; position: relative; padding-left: 34px; min-height: 24px; font-size: 14px; line-height: 1.45; color: var(--ink-2); }
+.wd-steps li::before { content: counter(wd); position: absolute; left: 0; top: 0; width: 24px; height: 24px; border-radius: 12px; display: grid; place-items: center; background: var(--primary-c); color: var(--on-primary-c); font-size: 12.5px; font-weight: 800; }
+.wd-steps b { color: var(--ink); } .wd-steps a { color: var(--tl-link); font-weight: 700; }
+.wd-steps .btn { margin-top: 8px; width: 100%; }
+.wd-code { font: 11px/1.4 ui-monospace, monospace; width: 100%; box-sizing: border-box; }
+.wd-off { align-self: center; color: var(--error); }

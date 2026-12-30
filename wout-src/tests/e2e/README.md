@@ -16,3 +16,11 @@ node tests/e2e/import.e2e.cjs http://localhost:9001 path/to/wout-workouts.json /
 ```
 
 Both take an exported `wout-workouts.json` (yours stays local; never commit it). Requires Playwright.
+
+The widget suite works with any export, or with made-up data from `tests/sample-state.ts`:
+
+```bash
+node tests/e2e/widget.e2e.cjs http://localhost:9000 path/to/wout-workouts.json /tmp/shots [glacier|violet|expressive] [dark]
+```
+
+Some checks in the older suites count things known only for the original 10-workout export.

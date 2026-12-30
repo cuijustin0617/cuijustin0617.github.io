@@ -11,6 +11,7 @@ import { HISTORY_WINDOWS, setCoachDefaults, shortModelName, useCoachDefaults, wi
 import { CoachModelList } from '../components/CoachSheets.tsx';
 import { Sheet } from '../components/Sheet.tsx';
 import { Icon } from '../components/Icon.tsx';
+import { WidgetSheet } from '../components/WidgetSheet.tsx';
 import { UnitSwitch } from '../components/UnitSwitch.tsx';
 import { bwFromDisplay, bwToDisplay, fmtBw, useBwUnit } from '../lib/units.ts';
 
@@ -22,7 +23,7 @@ const initials = (name: string, email: string) => {
   return ((words.length > 1 ? words[0][0] + words[1][0] : words[0]?.slice(0, 1)) || email.slice(0, 1) || '?').toUpperCase();
 };
 
-type Picker = 'none' | 'weight' | 'rest' | 'model' | 'history';
+type Picker = 'none' | 'weight' | 'rest' | 'model' | 'history' | 'widget';
 
 /** A settings row that opens a picker: label, current value, chevron. */
 function PickRow({ label, value, onClick, icon }: { label: string; value: string; onClick: () => void; icon?: Parameters<typeof Icon>[0]['name'] }) {
@@ -103,6 +104,7 @@ export function ProfileScreen() {
           <div className="tiny muted">Saved on this device.</div>
         </div>
         <PickRow label="Rest timer" value={restLabel(restDefault)} onClick={() => setPicker('rest')} />
+        {api.widget.available && <PickRow label="iPhone widget" value="Set up" onClick={() => setPicker('widget')} />}
       </div>
 
       <div className="tl-group-label">AI coach · defaults for new chats</div>
@@ -162,6 +164,7 @@ export function ProfileScreen() {
           <div className="tiny muted">Starts automatically when you complete a set.</div>
         </Sheet>
       )}
+      {picker === 'widget' && <WidgetSheet onClose={closePicker} />}
       {picker === 'model' && (
         <Sheet title="Model for new chats" onClose={closePicker}>
           <CoachModelList label="AI coach model" value={coach.model} onPick={model => { setCoachDefaults({ model }); closePicker(); }} />

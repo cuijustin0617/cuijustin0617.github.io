@@ -11,7 +11,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
   await p.fill('#name', 'S'); await p.fill('#email', 't' + Date.now() + '@x.com'); await p.fill('#password', 'longenough1');
   await p.getByRole('button', { name: 'Create account' }).last().click();
   await p.setInputFiles('input[aria-label="Import wout-workouts.json"]', DATA);
-  await p.getByText(/Imported 10 workouts/).waitFor();
+  await p.getByText(/Imported \d+ workouts/).waitFor();
   await p.goto(BASE + '/wout/#/progress/goals'); await p.waitForTimeout(400);
   await p.getByRole('button', { name: 'Review' }).click(); await p.waitForTimeout(200);
   await p.getByRole('button', { name: 'Dismiss all' }).click(); await p.waitForTimeout(300);

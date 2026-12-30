@@ -3,6 +3,7 @@ import { validateState, type WorkoutState } from '../../shared/workout.ts';
 import { readPending, type AccountUser } from '../../shared/sync.ts';
 import { setCustomExercises } from '../../shared/catalog.ts';
 import { api, ApiError } from './api.ts';
+import { useWidgetSync } from './widget.ts';
 
 export type SyncStatus = 'saved' | 'saving' | 'pending' | 'offline' | 'conflict' | 'error';
 export type Toast = { id: number; message: string; action?: { label: string; run: () => void } };
@@ -225,6 +226,7 @@ export function WoutProvider({ user, initial, children, onSignedOut }: {
 
   // Keep the shared catalog in step with this account's custom exercises (before children render).
   setCustomExercises(state.customExercises);
+  useWidgetSync(user.id, state, sync === 'saved');
 
   const value = useMemo<Ctx>(() => ({
     user, state, revision, sync, syncMessage, lastSaved, update, resolveConflict, signOut, toast, toasts, dismissToast,

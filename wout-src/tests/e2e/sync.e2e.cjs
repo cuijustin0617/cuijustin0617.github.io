@@ -2,6 +2,7 @@ const { chromium } = require('playwright');
 const fs = require('fs');
 const [OUT, BASE, DATA] = process.argv.slice(2);
 const expected = JSON.parse(fs.readFileSync(DATA, 'utf8'));
+const N = expected.history.length, own = N === 10; // some counts below are known only for the original 10-workout export
 const assert = (c, m) => { if (!c) throw new Error('FAILED: ' + m); console.log('ok -', m); };
 (async () => {
   const browser = await chromium.launch();
@@ -19,8 +20,8 @@ const assert = (c, m) => { if (!c) throw new Error('FAILED: ' + m); console.log(
 
   // Import the real export through the first-run card
   await page.setInputFiles('input[aria-label="Import wout-workouts.json"]', DATA);
-  await page.getByText(/Imported 10 workouts, 87 sets/).waitFor({ timeout: 5000 });
-  assert(true, 'import toast: 10 workouts, 87 sets');
+  await page.getByText(new RegExp(`Imported ${N} workouts`)).waitFor({ timeout: 5000 });
+  assert(true, `import toast: ${N} workouts`);
   await page.waitForTimeout(2000);
   const rows = await (await page.request.get(BASE + '/__rows')).json();
   assert(rows.length === 1 && JSON.stringify(rows[0].data) === JSON.stringify(expected), 'server copy is byte-identical to the export');
@@ -28,15 +29,17 @@ const assert = (c, m) => { if (!c) throw new Error('FAILED: ' + m); console.log(
   // Every screen renders the imported data
   await page.goto(BASE + '/wout/#/history');
   const historyRows = await page.locator('.group .list-row').count();
-  assert(historyRows === 10, `history shows all 10 workouts (${historyRows})`);
+  assert(historyRows === N, `history shows all workouts (${historyRows})`);
   await page.screenshot({ path: OUT + '/sb-history.png' });
   await page.goto(BASE + '/wout/#/progress/strength'); await page.getByText('Top lift').waitFor();
   const lifts = await page.locator('.lift').count();
-  assert(lifts === 13, `strength ranks 13 lifts (${lifts})`);
+  assert(own ? lifts === 13 : lifts > 0, `strength ranks lifts (${lifts})`);
   await page.screenshot({ path: OUT + '/sb-strength.png' });
   await page.goto(BASE + '/wout/#/progress/goals'); await page.waitForTimeout(300);
+  if (own) {
   const endedLabel = await page.locator('.goal-ended-title').innerText();
   assert(/4 goals wrapped up/i.test(endedLabel) && (await page.locator('.goal-group').count()) === 4 && (await page.locator('.goal-row').count()) === 4, 'both goals present: 4 ended targets (Dec 4) + 4 active (Apr 30)');
+  }
   await page.screenshot({ path: OUT + '/sb-goals.png' });
   await page.goto(BASE + '/wout/#/progress/weight'); await page.waitForTimeout(300);
   await page.goto(BASE + '/wout/#/progress/muscles'); await page.waitForTimeout(300);
@@ -59,7 +62,7 @@ const assert = (c, m) => { if (!c) throw new Error('FAILED: ' + m); console.log(
   await p2.getByRole('button', { name: 'Complete set 1' }).click();
   await p2.waitForTimeout(1800);
   const after = (await (await p2.request.get(BASE + '/__rows')).json())[0];
-  assert(after.data.active?.exercises[0]?.sets[0]?.done === true && after.data.history.length === 10, 'new set syncs; imported history intact');
+  assert(after.data.active?.exercises[0]?.sets[0]?.done === true && after.data.history.length === N, 'new set syncs; imported history intact');
 
   // Conflict from another device
   await p2.request.get(BASE + '/__bump');

@@ -11,7 +11,7 @@ async function setup(b, opts = {}) {
   await p.fill('#name', 'Sam Lee'); await p.fill('#email', 't' + Date.now() + Math.random() + '@x.com'); await p.fill('#password', 'longenough1');
   await p.getByRole('button', { name: 'Create account' }).last().click();
   await p.setInputFiles('input[aria-label="Import wout-workouts.json"]', DATA);
-  await p.getByText(/Imported 10 workouts/).waitFor();
+  await p.getByText(/Imported \d+ workouts/).waitFor();
   return p;
 }
 const overflow = p => p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
