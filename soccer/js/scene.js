@@ -1,4 +1,4 @@
-// The training pitch: light, grass, backdrop, ball, cones, poles, wall, gates and the floor markings.
+// The training pitch: light, grass, backdrop, ball, flat discs, wall and the floor markings.
 import * as THREE from "three";
 import { BALL_R } from "./engine.js";
 
@@ -144,30 +144,23 @@ export function makeWorld() {
 
 export function makeProps(list) {
   const group = new THREE.Group(), lamps = [];
-  const yellow = new THREE.MeshStandardMaterial({ color: "#f4e21c", roughness: 0.55 });
+  const yellow = new THREE.MeshStandardMaterial({ color: "#ffd21a", roughness: 0.55, side: THREE.DoubleSide });
   const white = new THREE.MeshStandardMaterial({ color: "#f5f5f0", roughness: 0.5 });
   const dark = new THREE.MeshStandardMaterial({ color: "#23272b", roughness: 0.8 });
   const add = (geo, mat, x, y, z, parent = group) => { const m = shadowed(new THREE.Mesh(geo, mat)); m.position.set(x, y, z); parent.add(m); return m; };
+  // flat training disc: 20 cm wide, 3 cm high, open in the middle
+  const discGeo = new THREE.LatheGeometry([[0.098, 0], [0.1, 0.004], [0.086, 0.014], [0.05, 0.03], [0.034, 0.032], [0.032, 0.028]].map(([x, y]) => new THREE.Vector2(x, y)), 40);
+  const disc = (x, z, mat, parent) => add(discGeo, mat, x, 0.002, z, parent);
   for (const p of list) {
-    if (p.type === "cone") {
-      const pts = [[p.r, 0], [p.r, 0.008], [p.r * 0.86, 0.02], [p.r * 0.38, p.h], [p.r * 0.3, p.h], [p.r * 0.3, p.h - 0.01]].map(([x, y]) => new THREE.Vector2(x, y));
-      const m = add(new THREE.LatheGeometry(pts, 32), yellow, p.x, 0, p.z);
-      m.material = yellow; m.material.side = THREE.DoubleSide;
-    } else if (p.type === "pole") {
-      add(new THREE.CylinderGeometry(0.1, 0.13, 0.05, 32), dark, p.x, 0.025, p.z);
-      for (let i = 0; i < 6; i++) add(new THREE.CylinderGeometry(0.0145, 0.0145, 0.27, 16), i % 2 ? white : yellow, p.x, 0.18 + i * 0.27, p.z);
-      add(new THREE.SphereGeometry(0.02, 16, 12), yellow, p.x, 1.665, p.z);
-    } else if (p.type === "gate") {
+    if (p.type === "disc") disc(p.x, p.z, yellow);
+    else if (p.type === "gate") {
+      // two discs; the strip between them lights up as the signal
       const g = new THREE.Group();
       g.position.set(p.x, 0, p.z); g.rotation.y = p.yaw; group.add(g);
-      const mat = new THREE.MeshStandardMaterial({ color: "#d9dedb", emissive: "#000000", roughness: 0.4 });
-      for (const s of [-1, 1]) {
-        add(new THREE.CylinderGeometry(0.09, 0.12, 0.05, 24), dark, (s * p.w) / 2, 0.025, 0, g);
-        add(new THREE.CylinderGeometry(0.018, 0.018, 1.1, 16), white, (s * p.w) / 2, 0.58, 0, g);
-        add(new THREE.SphereGeometry(0.075, 24, 16), mat, (s * p.w) / 2, 1.17, 0, g);
-      }
-      const glow = new THREE.Mesh(new THREE.PlaneGeometry(p.w, 1.1), new THREE.MeshBasicMaterial({ color: "#3dff7a", transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false }));
-      glow.position.y = 0.58; g.add(glow);
+      const mat = new THREE.MeshStandardMaterial({ color: "#f5f5f0", emissive: "#000000", roughness: 0.5, side: THREE.DoubleSide });
+      for (const s of [-1, 1]) disc((s * p.w) / 2, 0, mat, g);
+      const glow = new THREE.Mesh(new THREE.PlaneGeometry(p.w - 0.24, 0.5), new THREE.MeshBasicMaterial({ color: "#3dff7a", transparent: true, opacity: 0, depthWrite: false }));
+      glow.rotation.x = -Math.PI / 2; glow.position.y = 0.014; glow.renderOrder = 2; g.add(glow);
       lamps.push({ side: p.side, mat, glow });
     } else if (p.type === "wall") {
       const t = canvas(1024, 512, (g, w, h) => {
@@ -213,6 +206,7 @@ export function makeRoute(b) {
   group.add(line);
   const nums = [];
   b.touches.forEach((e, i) => {
+    if (e.air) return;
     const t = canvas(128, 128, (g) => {
       g.fillStyle = FOOT_COLOR[e.foot]; g.beginPath(); g.arc(64, 64, 56, 0, 7); g.fill();
       g.lineWidth = 7; g.strokeStyle = "#fff"; g.stroke();

@@ -1,10 +1,14 @@
 // Motion engine. Pure maths, no rendering, so it also runs in Node for the checks in soccer/test.
 //
 // A drill is authored as a list of ball touches (when, which foot, which part of the boot, where the ball is).
-// From that, bake() derives everything else: the ball's roll between touches, the boot pose that puts the
-// chosen surface exactly on the ball, the body path, every footstep, and the pelvis / trunk / arm / head motion.
+// From that, bake() derives everything else: the ball's roll or flight between touches, a short push while boot
+// and ball travel together (so neither ever jumps in speed), the boot pose that puts the chosen surface exactly on
+// the ball, the body path and every footstep. How a leg swings and how the trunk and arms move with the stride
+// comes from motion-captured running (gait-data.js), chosen by speed and scaled to the length of each step.
 //
 // Axes: metres, y up. Yaw 0 faces +z; yaw grows when turning left; the player's left is +x at yaw 0.
+
+import { GAIT } from "./gait-data.js";
 
 export const BALL_R = 0.11;
 export const FPS = 120;
@@ -15,13 +19,19 @@ export const BODY = { hipHalf: 0.088, thigh: 0.3985, shin: 0.396, ankleH: 0.1, t
 
 // Ball centre relative to the ankle for each contact surface, measured on the boot mesh:
 // [toe-ward, up, outward]. alpha is the push direction, in degrees from the toe toward the outside of the foot.
+// c is how long boot and ball travel together, in seconds. kind: carry = inside the running stride,
+// cut = redirects the ball, strike = pass or shot, cushion = takes speed out of a ball in the air.
 export const SURFACES = {
-  insidePass: { pitch: -10, roll: 0, alpha: -85, ball: [0.0731, -0.0384, -0.1534], fwd: 0.27, lat: 0.17 },
-  inside: { pitch: -4, roll: 0, alpha: -78, ball: [0.1353, -0.0279, -0.1457], fwd: 0.24, lat: 0.25 },
-  outside: { pitch: 22, roll: -8, alpha: 52, ball: [0.191, -0.0813, 0.1045], fwd: 0.22, lat: 0.04 },
-  outsideWide: { pitch: 14, roll: -8, alpha: 75, ball: [0.1318, -0.062, 0.136], fwd: 0.24, lat: 0.06 },
-  laces: { pitch: 34, roll: 0, alpha: 12, ball: [0.221, -0.0968, 0.033], fwd: 0.36, lat: 0.1 },
-  sole: { pitch: -14, roll: 0, alpha: 0, ball: [0.1406, -0.192, 0], fwd: 0.3, lat: 0.1 },
+  insidePass: { kind: "strike", c: 0.018, pitch: -10, roll: 0, alpha: -85, ball: [0.0731, -0.0384, -0.1534], fwd: 0.27, lat: 0.17 },
+  inside: { kind: "cut", c: 0.08, pitch: -4, roll: 0, alpha: -78, ball: [0.1353, -0.0279, -0.1457], fwd: 0.24, lat: 0.25 },
+  toeInside: { kind: "carry", c: 0.075, pitch: 16, roll: 0, alpha: -52, ball: [0.2263, -0.062, -0.1017], fwd: 0.3, lat: 0.1 },
+  outside: { kind: "carry", c: 0.07, pitch: 22, roll: -8, alpha: 52, ball: [0.191, -0.0813, 0.1045], fwd: 0.3, lat: 0.06 },
+  outsideWide: { kind: "cut", c: 0.09, pitch: 14, roll: -8, alpha: 75, ball: [0.1318, -0.062, 0.136], fwd: 0.24, lat: 0.06 },
+  laces: { kind: "carry", c: 0.06, pitch: 34, roll: 0, alpha: 12, ball: [0.221, -0.0968, 0.033], fwd: 0.38, lat: 0.1 },
+  drive: { kind: "carry", c: 0.06, pitch: 26, roll: -5, alpha: 26, ball: [0.2354, -0.08, 0.0458], fwd: 0.38, lat: 0.09 },
+  scoop: { kind: "cushion", c: 0.09, pitch: 10, roll: 0, alpha: 0, ball: [0.2874, -0.032, 0.004], fwd: 0.4, lat: 0.1 },
+  lift: { kind: "cushion", c: 0.05, pitch: 8, roll: 0, alpha: 0, ball: [0.17, 0.0444, 0], fwd: 0.36, lat: 0.1 },
+  sole: { kind: "hold", c: 0.1, pitch: -14, roll: 0, alpha: 0, ball: [0.1406, -0.192, 0], fwd: 0.3, lat: 0.1 },
 };
 
 // Coarse sample of the boot surface (right foot, ankle frame), used to keep the swinging boot out of the ball.
@@ -107,12 +117,39 @@ function gauss(arr, sigmaSec) {
   });
 }
 
+// ---------- captured gait ----------
+const GV = GAIT.clips.map((c) => c.v), NAT = [0.6, 0.92, 1.05, 1.75]; // speed and step length of each captured clip
+/** Which two captured clips surround this speed, and how far between them we are. */
+export function gaitMix(v) {
+  let i = 0;
+  while (i < GV.length - 2 && v > GV[i + 1]) i++;
+  return [i, clamp((v - GV[i]) / (GV[i + 1] - GV[i]), 0, 1)];
+}
+const curve = (a, u) => {
+  const f = clamp(u, 0, 1) * (a.length - 1), i = Math.min(Math.floor(f), a.length - 2);
+  return a[i].map((x, k) => lerp(x, a[i + 1][k], f - i));
+};
+/** Ankle height and boot pitch through a captured swing. u: 0 toe-off, 1 landing. amp: step length against natural. */
+function swingShape(u, v, amp) {
+  const [i, w] = gaitMix(v), a = curve(GAIT.clips[i].swing, u), b = curve(GAIT.clips[i + 1].swing, u);
+  return [0.112 + (lerp(a[1], b[1], w) - 0.112) * amp, lerp(a[2], b[2], w) * Math.min(1, 0.25 + 0.75 * amp)];
+}
+const bob = GAIT.clips.map((c) => { const m = c.y.reduce((a, b) => a + b) / c.y.length; return c.y.map((y) => y - m); });
+function bobAt(p, v) {
+  const [i, w] = gaitMix(v), n = bob[0].length, f = (((p % 2) + 2) % 2) * (n / 2), k = Math.floor(f);
+  const g = (a) => lerp(a[k % n], a[(k + 1) % n], f - k);
+  return lerp(g(bob[i]), g(bob[i + 1]), w);
+}
+
 // ---------- ball ----------
-/** Straight roll covering dist in T seconds while friction slows it by `a`. */
-function roll(p0, p1, t0, t1, a) {
-  const dx = p1[0] - p0[0], dz = p1[1] - p0[1];
-  const dist = Math.hypot(dx, dz), T = t1 - t0;
-  const ux = dist > 1e-6 ? dx / dist : 0, uz = dist > 1e-6 ? dz / dist : 0;
+/** The ball between two contacts: a roll that friction slows by `a`, or a flight under gravity. Points are [x, y, z]. */
+function travel(p0, p1, t0, t1, a) {
+  const T = Math.max(t1 - t0, 1e-3), dx = p1[0] - p0[0], dz = p1[2] - p0[2];
+  if (Math.max(p0[1], p1[1]) > BALL_R + 0.012) {
+    const vx = dx / T, vz = dz / T, vy = (p1[1] - p0[1]) / T + (G * T) / 2;
+    return { t0, t1, v0: [vx, vy, vz], v1: [vx, vy - G * T, vz], at: (t) => { const s = clamp(t - t0, 0, T); return [p0[0] + vx * s, p0[1] + vy * s - (G * s * s) / 2, p0[2] + vz * s]; } };
+  }
+  const dist = Math.hypot(dx, dz), ux = dist > 1e-6 ? dx / dist : 0, uz = dist > 1e-6 ? dz / dist : 0;
   let v0 = dist / T + (a * T) / 2;
   if (v0 - a * T < 0) {
     // would have stopped early: use the friction that brings it to rest exactly on arrival
@@ -121,14 +158,16 @@ function roll(p0, p1, t0, t1, a) {
   }
   return {
     t0, t1,
-    v0: [ux * v0, uz * v0],
-    v1: [ux * (v0 - a * T), uz * (v0 - a * T)],
+    v0: [ux * v0, 0, uz * v0],
+    v1: [ux * (v0 - a * T), 0, uz * (v0 - a * T)],
     at(t) {
       const s = clamp(t - t0, 0, T), q = v0 * s - (a * s * s) / 2;
-      return [p0[0] + ux * q, p0[1] + uz * q];
+      return [p0[0] + ux * q, BALL_R, p0[2] + uz * q];
     },
   };
 }
+const herm3 = (a, va, b, vb, c, u) => [0, 1, 2].map((i) => hermite(a[i], va[i] * c, b[i], vb[i] * c, u));
+const mix3 = (a, b, u) => a.map((x, i) => lerp(x, b[i], u));
 
 export function bake(clip) {
   const T = clip.T;
@@ -136,59 +175,94 @@ export function bake(clip) {
   const time = Array.from({ length: N }, (_, i) => i / FPS);
 
   // ----- 1. ball path -----
-  const ev = clip.touches.map((t) => ({ ...t }));
+  const all = clip.touches.map((t) => ({ ...t }));
+  const ev = all.filter((e) => !e.air);
   const segs = [];
-  for (let i = 0; i < ev.length - 1; i++) {
-    const e = ev[i], f = ev[i + 1];
-    segs.push(roll(e.ball2 || e.ball, f.ball, e.t + (e.hold || 0), f.t, clip.friction ?? 0.9));
+  for (const e of ev) {
+    const S = SURFACES[e.surf];
+    e.p = [e.ball[0], e.h ?? BALL_R, e.ball[1]];
+    e.c = e.foot ? e.hold || e.c || S.c : 0;
+    e.t0 = e.hold ? e.t : e.t - e.c / 2;
+    e.t1 = e.t0 + e.c;
+    e.a = e.p;
+    e.b = e.ball2 ? [e.ball2[0], e.h2 ?? BALL_R, e.ball2[1]] : e.p;
+    e.vin = e.vout = [0, 0, 0];
+  }
+  for (let it = 0; it < 6; it++) {
+    for (let i = 0; i < ev.length - 1; i++) segs[i] = travel(ev[i].b, ev[i + 1].a, ev[i].t1, ev[i + 1].t0, clip.friction ?? 0.9);
+    ev.forEach((e, i) => {
+      if (i) e.vin = segs[i - 1].v1;
+      if (segs[i]) e.vout = segs[i].v0;
+      if (e.ball2 || !e.c) return;
+      // the push is centred on the authored point
+      e.a = e.p.map((x, k) => x - (e.vin[k] * e.c) / 2);
+      e.b = e.p.map((x, k) => x + (e.vout[k] * e.c) / 2);
+      if (e.p[1] <= BALL_R + 0.012) e.a[1] = BALL_R;
+      if (e.p[1] <= BALL_R + 0.012 && e.vout[1] === 0) e.b[1] = BALL_R;
+    });
   }
   const last = ev[ev.length - 1];
-  const ballAt = (t) => {
-    if (t <= ev[0].t) return ev[0].ball;
+  const ball3 = (t) => {
+    if (t <= ev[0].t0) return ev[0].a;
     for (let i = 0; i < ev.length; i++) {
-      const e = ev[i], h = e.hold || 0;
-      if (h && t >= e.t && t <= e.t + h) {
-        const u = smooth((t - e.t) / h);
-        return [lerp(e.ball[0], e.ball2[0], u), lerp(e.ball[1], e.ball2[1], u)];
-      }
+      const e = ev[i];
+      if (e.c && t >= e.t0 && t <= e.t1) return herm3(e.a, e.vin, e.b, e.vout, e.c, (t - e.t0) / e.c);
       if (segs[i] && t >= segs[i].t0 && t <= segs[i].t1) return segs[i].at(t);
     }
-    return last.ball2 || last.ball;
+    return last.b;
   };
+  const ballAt = (t) => { const b = ball3(t); return [b[0], b[2]]; };
 
   // ----- 2. boot pose at every touch -----
-  const feet = ev.filter((e) => e.foot);
+  const feet = all.filter((e) => e.foot).sort((a, b) => a.t - b.t);
   let prevYaw = clip.start.face;
+  const yawV = (v) => yawOf(v[0], v[2]), len2 = (v) => Math.hypot(v[0], v[2]);
   for (const e of feet) {
-    const i = ev.indexOf(e);
-    const vin = i > 0 ? segs[i - 1].v1 : [0, 0];
-    const vout = segs[i] ? segs[i].v0 : [0, 0];
-    const k = e.k ?? 0.35;
-    const S = SURFACES[e.surf], s = sideOf(e.foot);
-    e.vin = vin; e.vout = vout;
+    const s = sideOf(e.foot);
+    if (e.air) {
+      // a feint: the boot travels past the ball on way points given relative to the moving ball
+      e.face = near(e.face ?? prevYaw, prevYaw);
+      prevYaw = e.face;
+      const F = dir(e.face), R = rightOf(e.face), b = ballAt(e.t);
+      e.ball = b;
+      e.t0 = e.t1 = e.t; e.c = 0; e.vin = e.vout = [0, 0, 0];
+      e.way = e.way.map(([dt, lat, fw, y, pitch, toe]) => {
+        const q = ballAt(e.t + dt);
+        return { t: e.t + dt, p: [q[0] + F[0] * fw + R[0] * s * lat, y, q[1] + F[1] * fw + R[1] * s * lat], pitch: pitch * D, yaw: e.face - s * (toe || 0) * D };
+      });
+      e.pelvis = [b[0] - F[0] * (e.fwd ?? 0.35) - R[0] * s * (e.lat ?? 0), b[1] - F[1] * (e.fwd ?? 0.35) - R[1] * s * (e.lat ?? 0)];
+      continue;
+    }
+    const { vin, vout } = e, k = e.k ?? 0.35, S = SURFACES[e.surf];
     if (e.face === undefined) {
-      const a = Math.hypot(...vin) > 0.3 ? near(yawOf(...vin), prevYaw) : prevYaw;
-      const b = Math.hypot(...vout) > 0.3 ? near(yawOf(...vout), a) : a;
+      const a = len2(vin) > 0.3 ? near(yawV(vin), prevYaw) : prevYaw;
+      const b = len2(vout) > 0.3 ? near(yawV(vout), a) : a;
       e.face = lerp(a, b, 0.5);
     }
     e.face = near(e.face, prevYaw);
     prevYaw = e.face;
-    if (e.surf === "sole") e.footYaw = e.face + (e.toe || 0) * D;
+    if (e.surf === "sole" || e.surf === "lift" || e.surf === "scoop") e.footYaw = e.face + (e.toe || 0) * D;
     else {
       // The boot pushes along the change it makes to the ball's velocity.
-      const n = e.n !== undefined ? e.n : yawOf(vout[0] - k * vin[0], vout[1] - k * vin[1]);
+      const n = e.n !== undefined ? e.n : yawOf(vout[0] - k * vin[0], vout[2] - k * vin[2]);
       e.footYaw = near(n + s * S.alpha * D, e.face);
     }
     const F = dir(e.footYaw), R = rightOf(e.footYaw);
-    const off = (b) => [b[0] - S.ball[0] * F[0] - s * S.ball[2] * R[0], BALL_R - S.ball[1], b[1] - S.ball[0] * F[1] - s * S.ball[2] * R[1]];
-    e.ankle = off(e.ball);
-    e.ankle2 = e.hold ? off(e.ball2) : e.ankle;
+    e.off = [-S.ball[0] * F[0] - s * S.ball[2] * R[0], -S.ball[1], -S.ball[0] * F[1] - s * S.ball[2] * R[1]];
+    const add = (b) => b.map((x, i) => x + e.off[i]);
+    e.ankle = add(e.p); e.ankleA = add(e.a); e.ankleB = add(e.b);
     e.pitch = S.pitch * D; e.roll = S.roll * D;
+    // boot speed as it meets and leaves the ball
+    const kind = e.cut ? "cut" : S.kind;
+    const [ka, kb] = { carry: [0.6, 0.92], cut: [0.3, 0.85], strike: [0.5, 0.72], cushion: [0.35, 0.8], hold: [0, 1] }[kind];
+    e.va = mix3(vin, vout, ka); e.vb = mix3(vin, vout, kb);
+    if (kind === "hold") { e.va = mix3([0, 0, 0], vin, 0.8); e.vb = mix3([0, 0, 0], vout, 0.5); }
+    if (e.surf === "lift" && e.hold) { e.va = mix3([0, 0, 0], vin, 0.92); e.vb = mix3([0, 0, 0], vout, 0.3); } // gives way with the ball, then lets it roll off
     let best = 9;
     for (const p of BOOT) {
       const [f, u, r] = orient(p, e.pitch, e.roll);
       const c = [e.ankle[0] + F[0] * f + R[0] * s * r, e.ankle[1] + u, e.ankle[2] + F[1] * f + R[1] * s * r];
-      const d = Math.hypot(c[0] - e.ball[0], c[1] - BALL_R, c[2] - e.ball[1]);
+      const d = Math.hypot(c[0] - e.p[0], c[1] - e.p[1], c[2] - e.p[2]);
       if (d < best) { best = d; e.contact = c; }
     }
     const bf = dir(e.face), br = rightOf(e.face);
@@ -214,7 +288,8 @@ export function bake(clip) {
   const sx = clampedSpline(pk.map((k) => k.t), pk.map((k) => k.pos[0]));
   const sz = clampedSpline(pk.map((k) => k.t), pk.map((k) => k.pos[1]));
   const sf = pchip(fk.map((k) => k.t), fk.map((k) => k.face));
-  const px = gauss(time.map(sx), 0.035), pz = gauss(time.map(sz), 0.035);
+  const sm = clip.smooth ?? 0.075;
+  const px = gauss(time.map(sx), sm), pz = gauss(time.map(sz), sm);
   const face = gauss(time.map(sf), 0.06);
   const deriv = (a) => a.map((_, i) => ((a[Math.min(i + 1, N - 1)] - a[Math.max(i - 1, 0)]) * FPS) / (Math.min(i + 1, N - 1) - Math.max(i - 1, 0)));
   const vx = deriv(px), vz = deriv(pz);
@@ -227,7 +302,7 @@ export function bake(clip) {
 
   // ----- 4. gait phase: right foot swings while floor(phase) is even, left while odd -----
   let m = first.foot === "R" ? 0 : 1;
-  const swingAt = (e) => e.swing ?? 0.56;
+  const swingAt = (e) => e.swing ?? ({ carry: 0.64, cut: 0.6, strike: 0.6 }[e.air ? "" : SURFACES[e.surf].kind] || 0.56);
   const ph = [{ t: tGo, p: m - (lead - 1) - 0.0 }];
   if (lead === 1) ph[0].p = m;
   feet.forEach((e, i) => {
@@ -256,6 +331,14 @@ export function bake(clip) {
     return Infinity;
   };
 
+  // how the captured running is applied: its speed, and how big these steps are against a natural stride
+  const cad = gauss(deriv(phase), 0.12);
+  const style = gauss(speed.map((v) => clamp(v * 1.05 + 0.25, 1.95, 6)), 0.12);
+  const ampl = gauss(speed.map((v, i) => {
+    const [a, w] = gaitMix(style[i]);
+    return clamp(v / Math.max(cad[i], 1.5) / lerp(NAT[a], NAT[a + 1], w), 0.12, 1.1);
+  }), 0.12);
+
   // ----- 5. footsteps -----
   const obstacles = clip.obstacles || [];
   const p0 = ph[0].p;
@@ -266,7 +349,7 @@ export function bake(clip) {
     for (let k = Math.floor(p0) - 2; k <= m + 2; k++) {
       if (Math.abs(k % 2) !== par || k + 1 < p0 - 1e-6) continue;
       const v = at(speed, timeAt(k));
-      const o = clamp(0.13 - v * 0.055, -0.1, 0.13); // double support when slow, flight when fast
+      const o = v < 1 ? 0.13 - 0.03 * v : clamp(0.1 - (v - 1) * 0.08, -0.17, 0.1); // double support when slow, flight when fast
       const ta = k - o <= p0 ? 0 : timeAt(k - o);
       let tb = k + 1 + o <= p0 ? 0 : timeAt(k + 1 + o);
       if (!isFinite(ta) || ta > T) continue;
@@ -277,9 +360,10 @@ export function bake(clip) {
       const F = dir(yaw), R = rightOf(yaw);
       const lat = lerp(0.125, 0.075, clamp(v2 / 5, 0, 1));
       const h = 0.055, gx = clamp(at(ax, tm), -7, 7) * h, gz = clamp(at(az, tm), -7, 7) * h;
-      const P = [at(px, tm) + R[0] * s * lat + F[0] * 0.06 - gx, at(pz, tm) + R[1] * s * lat + F[1] * 0.06 - gz];
+      const lunge = feet.find((e) => e.wide && e.foot === foot && e.m === k - 1), wide = lat + (lunge ? lunge.wide : 0);
+      const P = [at(px, tm) + R[0] * s * wide + F[0] * 0.05 - gx, at(pz, tm) + R[1] * s * wide + F[1] * 0.05 - gz];
       const fy = yaw - s * 8 * D, FF = dir(fy);
-      // keep the planted boot clear of the ball and of the cones
+      // keep the planted boot clear of the ball and of the discs
       for (let it = 0; it < 14; it++) {
         let worst = 0, push = [0, 0];
         const test = (c, need) => {
@@ -292,7 +376,7 @@ export function bake(clip) {
           }
         };
         const tz = Math.min(isFinite(tb) ? tb : T, T);
-        for (let t = ta; t <= tz; t += 1 / 60) test(ballAt(t), BALL_R + 0.065);
+        for (let t = ta; t <= tz; t += 1 / 60) { const b = ball3(t); if (b[1] < 0.35) test([b[0], b[2]], BALL_R + 0.065); }
         for (const c of obstacles) test([c.x, c.z], c.r + 0.055);
         if (worst < 1e-3) break;
         P[0] += push[0] * worst; P[1] += push[1] * worst;
@@ -304,6 +388,20 @@ export function bake(clip) {
       while (a1 > 0 && a1 < tm - 0.03 && reachAt(a1) > 0.4 && ahead(a1)) a1 += 0.004;
       if (isFinite(b1)) while (b1 > tm + 0.03 && reachAt(b1) > 0.46 && !ahead(b1)) b1 -= 0.004;
       st.push({ k, ta: a1, tb: b1, P, yaw: fy, v: v2 });
+    }
+    // leave the leg time to swing into a touch and to come down after it
+    const room = (e, inn) => (e.air ? (inn ? 0.13 : 0.12) : e.surf === "sole" ? (inn ? 0.16 : 0.2) : inn ? 0.17 : 0.13);
+    for (const e of feet) {
+      if (e.foot !== foot) continue;
+      const from = e.air ? e.way[0].t : e.t0, to = e.air ? e.way[e.way.length - 1].t : e.t1;
+      for (const q of st) {
+        if (q.ta < e.t && q.tb > from - room(e, true)) q.tb = from - room(e, true);
+        if (q.ta >= e.t && q.ta < to + room(e, false)) q.ta = to + room(e, false);
+      }
+    }
+    for (let i = st.length - 1; i >= 0; i--) if (st[i].tb - st[i].ta < 0.05) {
+      const mid = (st[i].ta + st[i].tb) / 2; // too squeezed: a quick tap of the toe
+      st[i].ta = mid - 0.025; st[i].tb = mid + 0.025;
     }
     gait[foot] = st;
   }
@@ -340,46 +438,57 @@ export function bake(clip) {
       const A = stancePose(a, a.tb);
       const B = b ? stancePose(b, b.ta) : null;
       const e = mine.find((q) => q.t > a.tb - 0.02 && (!b || q.t < b.ta + 0.02));
-      const v = at(speed, t);
+      const v = at(style, t), amp = at(ampl, t);
+      const toeOff = Math.max(0, A.pitch);
+      // captured swing, bent at both ends to start and land exactly where the steps are
+      const s0 = swingShape(0, v, amp), s1 = swingShape(1, v, amp);
+      const shape = (u, end) => {
+        const q = swingShape(u, v, amp), w = smooth(u), y1 = end ? end.p[1] : s1[0], p1 = end ? end.pitch : s1[1];
+        const pitch = q[1] + (A.pitch - s0[1]) * (1 - smooth(u * 2.5)) + (p1 - s1[1]) * w;
+        return [Math.max(q[0] + (A.p[1] - s0[0]) * (1 - w) + (y1 - s1[0]) * w, minAnkle(pitch) + 0.014 * Math.sin(Math.PI * u)), pitch];
+      };
       if (!e) {
-        const u = (t - a.tb) / (b.ta - a.tb), s = smooth(u);
-        const far = Math.hypot(B.p[0] - A.p[0], B.p[2] - A.p[2]);
-        const H = clamp(0.03 + 0.055 * Math.max(v - 0.5, 0) + 0.04 * far, 0.03, 0.34);
-        const mid = lerp(12, 62, clamp(v / 5.5, 0, 1)) * D;
-        const pitch = pchip([0, 0.3, 0.82, 1], [A.pitch, Math.max(mid, A.pitch), -7 * D, B.pitch])(u);
-        const y = Math.max(lerp(A.p[1], B.p[1], s) + H * Math.pow(Math.sin(Math.PI * Math.pow(u, 0.75)), 1.5), minAnkle(pitch) + 0.012 * Math.sin(Math.PI * u));
-        return { p: [lerp(A.p[0], B.p[0], s), y, lerp(A.p[2], B.p[2], s)], yaw: lerp(A.yaw, near(B.yaw, A.yaw), s), pitch, roll: 0, toe: Math.max(0, A.pitch) * (1 - smooth(u * 4)), plant: 0 };
+        const u = (t - a.tb) / (b.ta - a.tb), w = smooth(u), [y, pitch] = shape(u, B);
+        return { p: [lerp(A.p[0], B.p[0], w), y, lerp(A.p[2], B.p[2], w)], yaw: lerp(A.yaw, near(B.yaw, A.yaw), w), pitch, roll: 0, toe: toeOff * (1 - smooth(u * 4)), plant: 0 };
       }
-      const h = e.hold || 0, vc = [e.vout[0] / 1.25, e.vout[1] / 1.25];
-      if (e.surf === "sole" || h) vc[0] = vc[1] = 0;
-      if (t <= e.t) {
-        const dt = e.t - a.tb, u = (t - a.tb) / dt;
-        const dx = e.ankle[0] - A.p[0], dz = e.ankle[2] - A.p[2], dist = Math.hypot(dx, dz);
-        const q = Math.min(1, (2.4 * dist + 0.05) / (Math.hypot(...vc) * dt + 1e-6));
-        const w = smooth(u / 0.8);
-        const pitch0 = lerp(A.pitch, Math.max(A.pitch, lerp(20, 48, clamp(v / 5, 0, 1)) * D), Math.sin(Math.PI * Math.min(u * 1.3, 1)));
+      if (e.air) {
+        const end = b || { ta: a.tb + 0.6 }, Bq = B || A;
+        if (!e.fn) {
+          const pts = [{ t: a.tb, ...A }, ...e.way, { t: end.ta, ...Bq }].filter((q, i, l) => !i || q.t > l[i - 1].t + 0.02);
+          const ts = pts.map((q) => q.t);
+          let r = A.yaw;
+          for (const q of pts) r = q.yaw = near(q.yaw, r);
+          e.fn = [0, 1, 2].map((k) => clampedSpline(ts, pts.map((q) => q.p[k])));
+          e.fnP = pchip(ts, pts.map((q) => q.pitch)); e.fnY = pchip(ts, pts.map((q) => q.yaw));
+        }
+        const pitch = e.fnP(t);
+        return { p: [e.fn[0](t), Math.max(e.fn[1](t), minAnkle(pitch)), e.fn[2](t)], yaw: e.fnY(t), pitch, roll: 0, toe: toeOff * (1 - smooth((t - a.tb) / 0.08)), plant: 0 };
+      }
+      const uc = b ? clamp((e.t0 - a.tb) / (b.ta - a.tb), 0.3, 0.85) : 0.65;
+      if (t <= e.t0) {
+        const dt = e.t0 - a.tb, u = (t - a.tb) / dt;
+        const dist = Math.hypot(e.ankleA[0] - A.p[0], e.ankleA[2] - A.p[2]);
+        const q = Math.min(1, (2.4 * dist + 0.05) / (Math.hypot(e.va[0], e.va[2]) * dt + 1e-6));
+        const w = smooth((u - 0.25) / 0.75), [y0, pitch0] = shape(u * uc, null);
+        const kick = (e.back || 0) + (e.surf === "sole" ? 0.09 : 0);
         const pitch = lerp(pitch0, e.pitch, w);
-        const H = (e.surf === "sole" ? 0.09 : 0.05) + 0.022 * v + (e.back || 0);
-        const y = lerp(A.p[1], e.ankle[1], smooth(u)) + H * 16 * u * u * (1 - u) * (1 - u);
+        const vy = clamp(e.va[1] * dt * 0.5, -0.5, 0.3);
+        const y = lerp(y0, e.ankleA[1], w) + kick * 16 * u * u * (1 - u) * (1 - u) - vy * u * u * (1 - u);
         return {
-          p: [hermite(A.p[0], 0, e.ankle[0], vc[0] * dt * q, u), Math.max(y, minAnkle(pitch) * (1 - w) + 0), hermite(A.p[2], 0, e.ankle[2], vc[1] * dt * q, u)],
-          yaw: lerp(A.yaw, near(e.footYaw, A.yaw), w), pitch, roll: lerp(0, e.roll, w), toe: Math.max(0, A.pitch) * (1 - smooth(u * 4)), plant: 0,
+          p: [hermite(A.p[0], 0, e.ankleA[0], e.va[0] * dt * q, u), Math.max(y, minAnkle(pitch) * (1 - w)), hermite(A.p[2], 0, e.ankleA[2], e.va[2] * dt * q, u)],
+          yaw: lerp(A.yaw, near(e.footYaw, A.yaw), smooth(u / 0.9)), pitch, roll: lerp(0, e.roll, w), toe: toeOff * (1 - smooth(u * 4)), plant: 0,
         };
       }
       const yc = near(e.footYaw, A.yaw);
-      if (t <= e.t + h || !B) {
-        const u = h ? smooth((t - e.t) / h) : 0;
-        return { p: [0, 1, 2].map((i) => lerp(e.ankle[i], e.ankle2[i], u)), yaw: yc, pitch: e.pitch, roll: e.roll, toe: 0, plant: 0, on: 1 };
-      }
-      const t1 = e.t + h, dt = b.ta - t1, u = (t - t1) / dt;
-      const far = Math.hypot(B.p[0] - e.ankle2[0], B.p[2] - e.ankle2[2]);
-      const q = Math.min(1, (1.1 * far + 0.22) / (Math.hypot(...vc) * dt + 1e-6));
-      const w = smooth((u - 0.12) / 0.8);
-      const pitch = lerp(e.pitch, B.pitch, w);
-      const lift = e.surf === "sole" ? 0.05 : e.follow ?? 0.025 + 0.012 * Math.hypot(...vc);
-      const y = lerp(e.ankle2[1], B.p[1], smooth(u)) + lift * 6.75 * u * (1 - u) * (1 - u);
+      if (t <= e.t1 || !B) return { p: herm3(e.ankleA, e.va, e.ankleB, e.vb, e.c, clamp((t - e.t0) / e.c, 0, 1)), yaw: yc, pitch: e.pitch, roll: e.roll, toe: 0, plant: 0, on: 1 };
+      const dt = b.ta - e.t1, u = (t - e.t1) / dt;
+      const far = Math.hypot(B.p[0] - e.ankleB[0], B.p[2] - e.ankleB[2]);
+      const q = Math.min(1, (1.6 * far + 0.2) / (Math.hypot(e.vb[0], e.vb[2]) * dt + 1e-6));
+      const w = smooth((u - 0.08) / 0.8), pitch = lerp(e.pitch, B.pitch, w);
+      const lift = e.follow ?? (e.surf === "sole" ? 0.05 : 0.018 + 0.012 * Math.hypot(...e.vb));
+      const y = lerp(e.ankleB[1], B.p[1], smooth(e.surf === "sole" ? (u - 0.3) / 0.7 : u)) + lift * 16 * u * u * (1 - u) * (1 - u) + clamp(e.vb[1] * dt, 0, 0.25) * u * (1 - u) * (1 - u);
       return {
-        p: [hermite(e.ankle2[0], vc[0] * dt * q, B.p[0], 0, u), Math.max(y, minAnkle(pitch)), hermite(e.ankle2[2], vc[1] * dt * q, B.p[2], 0, u)],
+        p: [hermite(e.ankleB[0], e.vb[0] * dt * q, B.p[0], 0, u), Math.max(y, minAnkle(pitch)), hermite(e.ankleB[2], e.vb[2] * dt * q, B.p[2], 0, u)],
         yaw: lerp(yc, near(B.yaw, yc), w), pitch, roll: lerp(e.roll, 0, w), toe: 0, plant: 0,
       };
     });
@@ -391,11 +500,11 @@ export function bake(clip) {
   // slide the swinging boot around the ball wherever the two would overlap
   for (const foot of ["R", "L"]) {
     const tr = tracks[foot], s = sideOf(foot);
-    const hits = feet.filter((e) => e.foot === foot);
+    const hits = feet.filter((e) => e.foot === foot && !e.air);
     const free = time.map((t, i) => {
       if (tr[i].plant || tr[i].on) return 0;
       let w = 1;
-      for (const e of hits) w = Math.min(w, Math.abs(t - e.t) / 0.03, Math.abs(t - e.t - (e.hold || 0)) / 0.03);
+      for (const e of hits) w = Math.min(w, Math.abs(t - e.t0) / 0.03, Math.abs(t - e.t1) / 0.03);
       for (let j = 1; j <= 4; j++) if ((tr[i - j] && tr[i - j].plant) || (tr[i + j] && tr[i + j].plant)) w = Math.min(w, j / 5);
       return w;
     });
@@ -404,7 +513,7 @@ export function bake(clip) {
       let any = false;
       for (let i = 0; i < N; i++) {
         if (!free[i]) continue;
-        const q = tr[i], b = ballAt(time[i]);
+        const q = tr[i], b3 = ball3(time[i]), b = [b3[0], b3[2]];
         if (Math.hypot(q.p[0] - b[0], q.p[2] - b[1]) > 0.4) continue;
         const F = dir(q.yaw), R = rightOf(q.yaw);
         let dx = q.p[0] + F[0] * 0.05 - b[0], dz = q.p[2] + F[1] * 0.05 - b[1];
@@ -413,7 +522,7 @@ export function bake(clip) {
         let need = 0;
         for (const p of BOOT) {
           const [f, u, r] = orient(p, q.pitch, q.roll);
-          const x = q.p[0] + F[0] * f + R[0] * s * r - b[0], y = q.p[1] + u - BALL_R, z = q.p[2] + F[1] * f + R[1] * s * r - b[1];
+          const x = q.p[0] + F[0] * f + R[0] * s * r - b[0], y = q.p[1] + u - b3[1], z = q.p[2] + F[1] * f + R[1] * s * r - b[1];
           const l2 = x * x + y * y + z * z, rr = BALL_R + 0.006;
           if (l2 >= rr * rr) continue;
           const d = x * dx + z * dz;
@@ -445,7 +554,7 @@ export function bake(clip) {
   for (let i = 0; i < N; i++) {
     const R = rightOf(pelvisYaw[i]), F = dir(face[i]);
     const acc = Math.min(1, Math.hypot(ax[i], az[i]) / 7);
-    let h = BODY.standH - 0.03 - 0.03 * Math.min(1, speed[i] / 1.5) - 0.06 * acc + 0.016 * Math.cos(2 * Math.PI * phase[i]) * clamp(speed[i] / 2.5 - 0.3, 0, 1);
+    let h = BODY.standH - 0.03 - 0.03 * Math.min(1, speed[i] / 1.5) - 0.06 * acc + bobAt(phase[i], style[i]) * ampl[i] * Math.min(1, speed[i]);
     for (const q of low) h -= q.d * Math.max(0, 1 - Math.abs(time[i] - q.t) / (q.w || 0.35)) ** 0.8;
     for (const foot of ["R", "L"]) {
       const s = sideOf(foot), a = tracks[foot][i].p;
@@ -464,8 +573,10 @@ export function bake(clip) {
   });
   const py = gauss(hMin, 0.03);
 
-  const leanF = gauss(time.map((_, i) => clamp(0.1 + 0.022 * speed[i] + 0.62 * Math.atan(aF[i] / G), -0.16, 0.6)), 0.05);
-  const leanR = gauss(time.map((_, i) => 0.6 * Math.atan(aR[i] / G)), 0.05);
+  // lean added to the captured trunk: into acceleration, back when braking, and any drop of the shoulder in a feint
+  const tilt = (t) => (clip.tilt || []).reduce((v, q) => v + q.r * smooth(1 - Math.abs(t - q.t) / (q.w || 0.3)), 0);
+  const leanF = gauss(time.map((_, i) => clamp((clip.lean ?? 0.05) + 0.55 * Math.atan(aF[i] / G), -0.2, 0.5)), 0.05);
+  const leanR = gauss(time.map((t, i) => 0.6 * Math.atan(aR[i] / G) + tilt(t)), 0.05);
 
   // gaze: ball around every touch, head up in between when there is time
   const gy = [], gp = [];
@@ -475,18 +586,18 @@ export function bake(clip) {
     let up = 0;
     if (t < first.t - 0.55 || t > end.t + 0.25) up = 1;
     for (let j = 0; j < feet.length - 1; j++) {
-      const q = feet[j], n = feet[j + 1], a = q.t + (q.hold || 0) + 0.1, b = n.t - 0.2;
+      const q = feet[j], n = feet[j + 1], a = q.t1 + 0.1, b = n.t - 0.2;
       if (n.t - q.t > 0.42 && t > a && t < b) up = 0.85;
     }
     let target = null;
     for (const L of looks) if (t >= L.t0 && t <= L.t1) target = L.at;
     const F = dir(face[i]), eye = 1.62;
-    const b = ballAt(t);
+    const b = ball3(t);
     const see = (p) => {
       const dx = p[0] - px[i], dz = p[2] - pz[i], d = Math.max(0.45, Math.hypot(dx, dz));
       return [near(yawOf(dx, dz), face[i]) - face[i], Math.atan2(eye - p[1], d)];
     };
-    const B = see([b[0], 0.11, b[1]]);
+    const B = see(b);
     const U = target ? see(target) : see([px[i] + F[0] * 7, 1.1, pz[i] + F[1] * 7]);
     const q = target ? 1 : up;
     gy[i] = clamp(lerp(B[0], U[0], q), -1.75, 1.75);
@@ -494,26 +605,29 @@ export function bake(clip) {
   }
   const gazeYaw = gauss(gy, 0.05), gazePitch = gauss(gp, 0.05);
 
-  const swingK = time.map((_, i) => 1.15 + 0.1 * Math.min(speed[i], 5));
-  const armR = gauss(time.map((_, i) => clamp(-stride[i] * swingK[i], -0.9, 0.62)), 0.04);
-  const armL = gauss(time.map((_, i) => clamp(stride[i] * swingK[i], -0.9, 0.62)), 0.04);
-  const outR = gauss(time.map((_, i) => 0.24 + 0.05 * Math.max(0, aR[i] < 0 ? -aR[i] : aR[i] * 0.4) + armKick(i, "R")), 0.08);
-  const outL = gauss(time.map((_, i) => 0.24 + 0.05 * Math.max(0, aR[i] > 0 ? aR[i] : -aR[i] * 0.4) + armKick(i, "L")), 0.08);
-  function armKick(i, side) {
+  // arms: opened from the captured swing for balance, most in cuts and passes
+  const armKick = (i, side) => {
     let q = 0;
-    for (const e of feet) if (e.surf === "insidePass") q = Math.max(q, Math.max(0, 1 - Math.abs(time[i] - e.t) / 0.4) * (side === e.foot ? 0.25 : 0.6));
+    for (const e of feet) {
+      const g = e.surf === "insidePass" ? 1 : e.cut || e.surf === "lift" || e.air ? 0.6 : 0;
+      if (g) q = Math.max(q, g * smooth(1 - Math.abs(time[i] - e.t) / 0.42) * (side === e.foot ? 0.35 : 0.65));
+    }
     return q;
-  }
-  const elbow = gauss(time.map((_, i) => 0.5 + 0.85 * clamp(speed[i] / 4.5, 0, 1)), 0.1);
+  };
+  const outR = gauss(time.map((_, i) => 0.1 + 0.04 * Math.max(0, aR[i] < 0 ? -aR[i] : aR[i] * 0.4) + armKick(i, "R")), 0.07);
+  const outL = gauss(time.map((_, i) => 0.1 + 0.04 * Math.max(0, aR[i] > 0 ? aR[i] : -aR[i] * 0.4) + armKick(i, "L")), 0.07);
 
   // ----- 8. ball samples, with rolling rotation -----
-  const bx = [], bz = [], bq = [];
-  let q = [0, 0, 0, 1];
+  const bx = [], by = [], bz = [], bq = [];
+  let q = [0, 0, 0, 1], spin = [0, 0];
   for (let i = 0; i < N; i++) {
-    const b = ballAt(time[i]);
-    bx[i] = b[0]; bz[i] = b[1];
+    const b = ball3(time[i]);
+    bx[i] = b[0]; by[i] = b[1]; bz[i] = b[2];
     if (i) {
-      const dx = b[0] - bx[i - 1], dz = b[1] - bz[i - 1], d = Math.hypot(dx, dz);
+      // rolls on the grass, keeps a little of its spin in the air
+      const air = b[1] > BALL_R + 0.02;
+      spin = air ? spin.map((x) => x * 0.985) : [b[0] - bx[i - 1], b[2] - bz[i - 1]];
+      const [dx, dz] = spin, d = Math.hypot(dx, dz);
       if (d > 1e-7) {
         const a = d / BALL_R / 2, sn = Math.sin(a) / d; // axis = up x direction = (dz, 0, -dx)
         const r = [dz * sn, 0, -dx * sn, Math.cos(a)];
@@ -532,7 +646,7 @@ export function bake(clip) {
 
   return {
     T, N, touches: feet, events: ev, gait, tracks, ballAt, over,
-    px, py, pz, face, pelvisYaw, leanF, leanR, gazeYaw, gazePitch, armR, armL, outR, outL, elbow, stride, speed, ax, az, phase, bx, bz, bq,
+    px, py, pz, face, pelvisYaw, leanF, leanR, gazeYaw, gazePitch, outR, outL, stride, speed, style, ampl, ax, az, phase, bx, by, bz, bq,
   };
 }
 
@@ -543,7 +657,8 @@ export function mirrorClip(c) {
   return {
     ...c,
     start: { pos: p2(c.start.pos), face: f(c.start.face) },
-    touches: c.touches.map((t) => ({ ...t, foot: t.foot && (t.foot === "R" ? "L" : "R"), ball: p2(t.ball), ball2: p2(t.ball2), n: f(t.n), face: f(t.face), toe: f(t.toe) })),
+    touches: c.touches.map((t) => ({ ...t, foot: t.foot && (t.foot === "R" ? "L" : "R"), ball: t.ball && p2(t.ball), ball2: p2(t.ball2), n: f(t.n), face: f(t.face), toe: f(t.toe) })),
+    tilt: (c.tilt || []).map((q) => ({ ...q, r: -q.r })),
     keys: (c.keys || []).map((k) => ({ ...k, pos: p2(k.pos), face: f(k.face) })),
     looks: (c.looks || []).map((l) => ({ ...l, at: [-l.at[0], l.at[1], l.at[2]] })),
     obstacles: (c.obstacles || []).map((o) => ({ ...o, x: -o.x })),

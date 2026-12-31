@@ -1,10 +1,10 @@
 // Drives the rigged player from a baked clip: two-bone leg IK onto the exact boot poses, plus trunk, arms and gaze.
 import * as THREE from "three";
 import { GLTFLoader } from "../lib/GLTFLoader.js";
-import { BODY, FPS, dir, orient, rightOf } from "./engine.js";
+import { BODY, FPS, dir, gaitMix, orient, rightOf } from "./engine.js";
+import { GAIT } from "./gait-data.js";
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-const UP = V(0, 1, 0);
 const clamp = THREE.MathUtils.clamp;
 const mix = (a, b, u) => a + (b - a) * u;
 const near = (a, ref) => a + Math.round((ref - a) / (2 * Math.PI)) * 2 * Math.PI;
@@ -36,13 +36,26 @@ export async function loadPlayer(base) {
     }
   });
   root.updateMatrixWorld(true);
-  const rest = new Map(), restLocal = new Map();
+  const rest = new Map();
   for (const b of order) {
     rest.set(b, b.getWorldQuaternion(new THREE.Quaternion()));
-    restLocal.set(b, b.quaternion.clone());
   }
-  // relaxed hands
-  for (const [n, b] of Object.entries(bones)) if (/Finger[1-4]/.test(n)) b.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), 0.42));
+  // hands as they were captured
+  for (const [n, b] of Object.entries(bones)) if (GAIT.fingers[n]) b.quaternion.fromArray(GAIT.fingers[n]);
+
+  // captured trunk as small turns away from the rest pose, captured arms as joint rotations, each with its cycle mean
+  const NP = GAIT.clips[0].world[0].length;
+  const trunk = GAIT.clips.map((c) => GAIT.bones.world.map((n, k) => {
+    const inv = rest.get(bones[n]).clone().invert();
+    const e = c.world[k].map((q) => { const r = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().fromArray(q).multiply(inv), "YXZ"); return [r.y, r.x, r.z]; });
+    return { e, m: [0, 1, 2].map((i) => e.reduce((a, x) => a + x[i], 0) / NP) };
+  }));
+  const arms = GAIT.clips.map((c) => GAIT.bones.local.map((_, k) => {
+    const q = c.local[k].map((x) => new THREE.Quaternion().fromArray(x)), m = new THREE.Quaternion(0, 0, 0, 0);
+    for (const x of q) { const g = x.dot(q[0]) < 0 ? -1 : 1; m.x += g * x.x; m.y += g * x.y; m.z += g * x.z; m.w += g * x.w; }
+    return { q, m: m.normalize() };
+  }));
+  const tk = (n) => GAIT.bones.world.indexOf(n);
 
   const world = new Map();
   const parentQ = (b) => world.get(b.parent) || b.parent.getWorldQuaternion(new THREE.Quaternion());
@@ -68,23 +81,39 @@ export async function loadPlayer(base) {
     const S = (a) => mix(a[i], a[i + 1], u);
     world.clear();
     const face = S(b.face), py = S(b.pelvisYaw), lf = S(b.leanF), lr = S(b.leanR);
-    const gy = S(b.gazeYaw), gp = S(b.gazePitch);
+    const gy = S(b.gazeYaw), gp = S(b.gazePitch), am = S(b.ampl);
 
-    const hipQ = turn(py, lf * 0.3, lr * 0.35);
+    // captured stride at this speed and step phase
+    const [c0, cw] = gaitMix(S(b.style)), ph = ((S(b.phase) % 2) + 2) % 2 * (NP / 2), p0 = Math.floor(ph) % NP, p1 = (p0 + 1) % NP, pu = ph - Math.floor(ph);
+    const cap = (n) => {
+      const k = tk(n), A = trunk[c0][k], B = trunk[c0 + 1][k];
+      return [0, 1, 2].map((i) => {
+        const g = (q) => q.m[i] + (mix(q.e[p0][i], q.e[p1][i], pu) - q.m[i]) * am;
+        return mix(g(A), g(B), cw);
+      });
+    };
+    const capArm = (n) => {
+      const k = GAIT.bones.local.indexOf(n);
+      const g = (q) => q.m.clone().slerp(q.q[p0].clone().slerp(q.q[p1], pu), Math.min(1, 0.15 + am));
+      return g(arms[c0][k]).slerp(g(arms[c0 + 1][k]), cw);
+    };
+
+    const P = cap("Pelvis");
+    const hipQ = turn(py, P[1] + lf * 0.35, P[2] + lr * 0.35);
     const R0 = bones.Root;
     R0.position.set(0, 0, 0);
     R0.parent.updateWorldMatrix(true, false);
     R0.position.copy(R0.parent.worldToLocal(V(S(b.px), S(b.py), S(b.pz))));
-    for (const n of ["Root", "Pelvis", "Spine"]) setWorld(bones[n], hipQ.clone().multiply(rest.get(bones[n])));
-
-    const twist = clamp(-(py - face) * 1.3, -0.35, 0.35) + gy * 0.22;
-    const chestYaw = face + twist;
-    setWorld(bones.Spine1, turn(mix(py, chestYaw, 0.5), lf * 0.75, lr * 0.7).multiply(rest.get(bones.Spine1)));
-    const chestQ = turn(chestYaw, lf * 1.1, lr * 0.85);
-    setWorld(bones.Spine2, chestQ.clone().multiply(rest.get(bones.Spine2)));
-    const hy = face + clamp(gy, twist - 1.3, twist + 1.3);
-    setWorld(bones.Neck, turn(mix(chestYaw, hy, 0.45), mix(lf, gp, 0.4), lr * 0.3).multiply(rest.get(bones.Neck)));
-    setWorld(bones.Head, turn(hy, gp * 0.86, 0).multiply(rest.get(bones.Head)));
+    for (const n of ["Root", "Pelvis"]) setWorld(bones[n], hipQ.clone().multiply(rest.get(bones[n])));
+    const look = gy * 0.22;
+    for (const [n, a, c] of [["Spine", 0.55, 0.3], ["Spine1", 0.8, 0.65], ["Spine2", 1.05, 1]]) {
+      const e = cap(n);
+      setWorld(bones[n], turn(mix(py, face + e[0] + look, c), e[1] + lf * a, e[2] + lr * a * 0.85).multiply(rest.get(bones[n])));
+    }
+    const chest = cap("Spine2"), chestYaw = face + chest[0] + look, hd = cap("Head");
+    const hy = face + clamp(gy, look - 1.3, look + 1.3);
+    setWorld(bones.Neck, turn(mix(chestYaw, hy, 0.45), mix(chest[1] + lf, gp, 0.4), lr * 0.3).multiply(rest.get(bones.Neck)));
+    setWorld(bones.Head, turn(hy + hd[0] * 0.5, gp * 0.86, hd[2] * 0.6).multiply(rest.get(bones.Head)));
 
     for (const side of ["R", "L"]) {
       const s = side === "R" ? 1 : -1;
@@ -116,20 +145,17 @@ export async function loadPlayer(base) {
       const tf = w(orient([1, 0, 0], pitch - toe, roll)), tu = w(orient([0, 1, 0], pitch - toe, roll));
       setWorld(bones[side + "_Toe0"], frame(tf, tu));
 
-      // ---- arm ----
-      follow(bones[side + "_Clavicle"]);
-      const sw = S(side === "R" ? b.armR : b.armL), ab = S(side === "R" ? b.outR : b.outL);
-      const el = S(b.elbow) + 0.2 * Math.max(0, sw) + 0.12;
-      const up = V(-s * Math.sin(ab), -Math.cos(ab) * Math.cos(sw), Math.cos(ab) * Math.sin(sw));
-      const flex = V(s * 0.3, 0.1, 1);
-      flex.addScaledVector(up, -flex.dot(up)).normalize();
-      const fore = up.clone().multiplyScalar(Math.cos(el)).addScaledVector(flex, Math.sin(el));
-      const fy = up.clone().multiplyScalar(-Math.sin(el)).addScaledVector(flex, Math.cos(el)).negate();
-      const armQ = turn(chestYaw, lf * 0.8, lr * 0.6);
-      setWorld(bones[side + "_UpperArm"], frame(up.clone().applyQuaternion(armQ), flex.clone().negate().applyQuaternion(armQ)));
-      setWorld(bones[side + "_Forearm"], frame(fore.clone().applyQuaternion(armQ), fy.applyQuaternion(armQ)));
+      // ---- arm: captured joints, lifted away from the body for balance ----
+      const out = S(side === "R" ? b.outR : b.outL);
+      for (const n of ["_Clavicle", "_UpperArm", "_Forearm", "_Hand"]) {
+        const bone = bones[side + n];
+        bone.quaternion.copy(capArm(side + n));
+        follow(bone);
+        if (n !== "_UpperArm") continue;
+        const ax = V(Math.sin(chestYaw), 0, Math.cos(chestYaw));
+        setWorld(bone, new THREE.Quaternion().setFromAxisAngle(ax, -s * out).multiply(world.get(bone)));
+      }
     }
   }
-  void UP; void restLocal;
   return { root, bones, pose };
 }

@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "../lib/OrbitControls.js";
 import { bake, FPS } from "./engine.js";
-import { DRILLS, SURFACE_NAMES, buildClip, fill } from "./drills.js";
+import { DRILLS, SURFACE_NAMES, buildClip, fill, kindOf } from "./drills.js";
 import { loadPlayer } from "./player.js";
 import { makeProps, makeRoute, makeWorld } from "./scene.js";
 
@@ -15,8 +15,8 @@ const FOOT = { R: "右脚", L: "左脚" };
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 // ---------- state ----------
-const S = { drill: DRILLS[0], opts: {}, foot: "R", side: "L", t: 0, play: !calm, speed: "auto", cam: "follow", route: true };
-for (const d of DRILLS) S.opts[d.id] = Object.fromEntries(d.options.map((o) => [o.key, o.values[o.key === "gap" || o.key === "size" || o.key === "dist" ? 1 : 0][0]]));
+const S = { drill: DRILLS[0], opts: {}, foot: "R", side: "L", t: 0, play: !calm, speed: "1", cam: "follow", route: true };
+for (const d of DRILLS) S.opts[d.id] = Object.fromEntries(d.options.map((o) => [o.key, o.values[o.key === d.metric && d.id !== "air" && d.id !== "taps" ? 1 : 0][0]]));
 try {
   const m = JSON.parse(localStorage.getItem("soccer-drills") || "{}");
   if (m.foot === "L" || m.foot === "R") S.foot = m.foot;
@@ -93,7 +93,7 @@ function rebuild(keepTime) {
   });
   const wide = lean(0.35), tight = lean(0.42);
   const soft = (a, j, s) => blur(blur(a.map((q) => q[j]), s), s);
-  focus = [soft(wide, 0, 0.3), soft(wide, 1, 0.3), blur(blur(B.face, 0.35), 0.35), soft(tight, 0, 0.09), soft(tight, 1, 0.09)];
+  focus = [soft(wide, 0, 0.3), soft(wide, 1, 0.3), blur(blur(B.face, 0.35), 0.35), soft(tight, 0, 0.09), soft(tight, 1, 0.09), blur(B.by.map((y) => Math.min(0.35, y - 0.11)), 0.12)];
   if (!keepTime) S.t = 0;
   cur = -1;
   $("ticks").replaceChildren(...B.touches.map((e) => { const i = el("i", { className: e.foot }); i.style.left = (e.t / B.T) * 100 + "%"; return i; }));
@@ -124,7 +124,7 @@ function setCam(k) {
 $("cams").append(...Object.entries(CAMS).map(([k, [n]]) => { const b = el("button", { textContent: n, onclick: () => setCam(k) }); b.dataset.k = k; return b; }));
 
 // ---------- playback ----------
-const SPEEDS = [["auto", "触球慢放"], ["1", "全速"], ["0.5", "半速"], ["0.2", "慢动作"]];
+const SPEEDS = [["1", "全速"], ["0.5", "半速"], ["0.2", "慢动作"], ["auto", "触球慢放"]];
 $("speeds").append(...SPEEDS.map(([k, n]) => { const b = el("button", { textContent: n, onclick: () => { S.speed = k; marks(); } }); b.dataset.k = k; return b; }));
 function marks() {
   for (const b of $("speeds").children) b.setAttribute("aria-pressed", b.dataset.k === S.speed);
@@ -133,7 +133,7 @@ function marks() {
 function rate() {
   if (S.speed !== "auto") return +S.speed;
   let d = 9;
-  for (const e of B.touches) d = Math.min(d, S.t < e.t ? e.t - S.t : Math.max(0, S.t - e.t - (e.hold || 0)));
+  for (const e of B.touches) d = Math.min(d, S.t < e.t ? e.t - S.t : Math.max(0, S.t - (e.t1 ?? e.t)));
   const u = Math.min(1, Math.max(0, (d - 0.05) / 0.14));
   return 0.16 + 0.64 * u * u * (3 - 2 * u);
 }
@@ -153,6 +153,7 @@ addEventListener("keydown", (e) => {
 
 // ---------- panel ----------
 const T = (s) => fill(s, S.foot);
+const open = new Set();
 function panel() {
   const d = S.drill, o = S.opts[d.id];
   $("tabs").replaceChildren(...DRILLS.map((q) => {
@@ -165,28 +166,22 @@ function panel() {
     b.setAttribute("aria-pressed", v === now);
     return b;
   })));
-  const metric = d.options.find((q) => ["gap", "size", "dist"].includes(q.key));
   $("opts").replaceChildren(
     el("h2", { textContent: d.name }),
     el("p", { className: "goal", textContent: d.goal }),
+    el("dl", { id: "dose" }, ...[["一次练", T(d.amount[0])], ["休息", d.amount[1]], ["用时", `约 ${d.amount[2]} 分钟`]].map(([a, b]) => el("div", {}, el("dt", { textContent: a }), el("dd", { textContent: b })))),
     ...d.options.map((q) => group(q.label, q.values, o[q.key], (v) => (o[q.key] = v))),
-    group(d.id === "square" ? "主练脚和方向" : "主练脚", d.id === "square" ? [["R", "左转一圈"], ["L", "右转一圈"]] : [["R", "右脚"], ["L", "左脚"]], S.foot, (v) => (S.foot = v)),
-    el("p", { className: "note", textContent: d.gapNote[o[metric.key]] }),
+    group(d.turn ? "方向" : "主练脚", d.turn ? [["R", "左转"], ["L", "右转"]] : [["R", "右脚"], ["L", "左脚"]], S.foot, (v) => (S.foot = v)),
   );
-  const list = (tag, a) => el(tag, {}, ...a.map((x) => el("li", { textContent: T(x) })));
-  const h = (t) => el("h3", { textContent: t });
-  const touches = el("ol", { id: "touches" }, ...B.touches.map((e, i) => el("li", {}, el("button", { onclick: () => jump(i) },
-    el("em", { className: e.foot, textContent: i + 1 }),
-    el("span", {}, el("strong", { textContent: `${FOOT[e.foot]} ${SURFACE_NAMES[e.surf]}，${T(e.dir)}` }), el("small", { textContent: T(e.say) }))))));
+  const line = (a, b) => el("div", {}, el("dt", { textContent: a }), el("dd", { textContent: T(b) }));
+  const fold = (id, title, ...kids) => { const n = el("details", { open: open.has(id) }, el("summary", { textContent: title }), ...kids); n.ontoggle = () => (n.open ? open.add(id) : open.delete(id)); return n; };
   $("info").replaceChildren(
-    h("怎么摆"), el("p", { textContent: `${d.people}。${d.kit}。${d.setup}` }),
-    h("动作要点"), list("ul", d.points),
-    h("比赛里用在哪"), el("p", { textContent: d.match }), el("p", { textContent: d.why, style: "margin-top:8px" }),
-    h("最常见的错误"), el("dl", { className: "fault" }, ...d.faults.flatMap(([a, b]) => [el("dt", { textContent: a }), el("dd", { textContent: b })])),
-    h("练多少"), el("p", { textContent: T(d.dose) }),
-    h("随机口令"), el("p", { textContent: d.call.how, style: "margin-bottom:10px" }), caller(d),
-    h("每一次触球"), touches,
-    el("p", { className: "credit", textContent: "球员模型来自 Microsoft Rocketbox（MIT 许可）。动作由程序按触球点计算生成，不是真人动作捕捉。组数是建议起点，按自己的状态调整。" }),
+    el("ol", { className: "points" }, ...d.points.map((x) => el("li", { textContent: T(x) }))),
+    el("dl", { className: "lines" }, line("常见错误", d.fault), line("比赛里", d.match), line("怎么摆", d.setup)),
+    fold("call", "随机口令，练反应", el("p", { textContent: d.call.how }), caller(d)),
+    fold("touch", `每一次触球（${B.touches.length}）`, el("ol", { id: "touches" }, ...B.touches.map((e, i) => el("li", {}, el("button", { onclick: () => jump(i) },
+      el("em", { className: e.foot, textContent: i + 1 }), el("span", {}, el("strong", { textContent: `${kindOf(e)}：${FOOT[e.foot]}${e.air ? "" : SURFACE_NAMES[e.surf]}` }), el("small", { textContent: T(e.dir) }))))))),
+    el("p", { className: "credit", textContent: "一次选 3 个训练，20 到 25 分钟。跑动姿态来自 Microsoft Rocketbox 的真人动作捕捉，触球由程序计算。" }),
   );
 }
 function pick(d) {
@@ -232,22 +227,22 @@ function caption(i) {
   if (id === cur) return;
   cur = id;
   if (n) {
-    $("capCount").textContent = "两次触球之间";
+    $("capCount").textContent = "两脚之间";
     $("capFoot").textContent = n.title;
     $("capSay").textContent = T(n.say);
     return;
   }
   const e = B.touches[i];
-  $("capCount").textContent = `第 ${i + 1} 次触球，共 ${B.touches.length} 次`;
-  $("capFoot").replaceChildren(el("b", { className: e.foot, textContent: FOOT[e.foot] }), ` ${SURFACE_NAMES[e.surf]}`);
-  $("capSay").replaceChildren(T(e.say), el("span", { textContent: "球走向：" + T(e.dir) }));
+  $("capCount").textContent = `第 ${i + 1} 下，共 ${B.touches.length} 下`;
+  $("capFoot").replaceChildren(el("b", { className: e.foot, textContent: FOOT[e.foot] }), ` ${e.air ? "不碰球" : SURFACE_NAMES[e.surf]}`, el("i", { className: "kind", textContent: kindOf(e) }));
+  $("capSay").replaceChildren(T(e.say));
   document.querySelectorAll("#touches li").forEach((l, k) => l.setAttribute("aria-current", k === i));
 }
 function draw() {
   const t = S.t;
   player.pose(B, t);
   const f = Math.min(Math.round(t * FPS), B.N - 1);
-  world.ball.position.set(at(B.bx, t), 0.11, at(B.bz, t));
+  world.ball.position.set(at(B.bx, t), at(B.by, t), at(B.bz, t));
   world.ball.quaternion.set(...B.bq[f]);
   world.sun.target.position.set(at(B.px, t), 0, at(B.pz, t));
   world.sun.position.set(at(B.px, t) + 5, 11, at(B.pz, t) - 3.5);
@@ -257,12 +252,12 @@ function draw() {
   B.touches.forEach((e, k) => { if (k && t > e.t - Math.min(0.4, (e.t - B.touches[k - 1].t) * 0.6)) i = k; });
   caption(i);
   const e = B.touches[i], dt = t - e.t;
-  const on = dt > -0.02 && dt < 0.12 + (e.hold || 0);
+  const len = e.t1 - e.t, on = !e.air && dt > -0.02 && dt < 0.12 + len;
   world.flash.visible = on;
   if (on) {
-    const u = Math.max(0, (dt - (e.hold || 0)) / 0.12);
-    const b2 = e.hold && dt > 0 ? [at(B.bx, t) - e.ball[0], at(B.bz, t) - e.ball[1]] : [0, 0];
-    world.flash.position.set(e.contact[0] + b2[0], e.contact[1], e.contact[2] + b2[1]);
+    const u = Math.max(0, (dt - len) / 0.12);
+    const k = Math.min(t, e.t1), b2 = [at(B.bx, k) - e.p[0], at(B.by, k) - e.p[1], at(B.bz, k) - e.p[2]]; // the mark rides along with the ball
+    world.flash.position.set(e.contact[0] + b2[0], e.contact[1] + b2[1], e.contact[2] + b2[2]);
     world.flash.scale.setScalar(0.075 + 0.1 * u);
     world.flash.material.opacity = 0.95 * (1 - u);
   }
@@ -295,7 +290,9 @@ function draw() {
   const a = fy - 0.72 * (wt > 1e-6 ? sd / wt : 1);
   const fx = at(focus[3], t), fz = at(focus[4], t);
   pipCam.position.set(fx + Math.sin(a) * 1.75, 0.55, fz + Math.cos(a) * 1.75);
-  pipCam.lookAt(fx, 0.17, fz);
+  const up = at(focus[5], t);
+  pipCam.position.y += up;
+  pipCam.lookAt(fx, 0.17 + up, fz);
 
   renderer.setScissorTest(false);
   renderer.setViewport(0, 0, W, H);
