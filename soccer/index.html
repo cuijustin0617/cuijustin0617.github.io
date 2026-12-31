@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>足球训练动作库</title>
+<meta name="claude:search" content="Interactive 3D soccer training library in Chinese. A realistic animated player performs solo drills (cone weave, four-pole square turns, wall pass with scan and half-turn); the viewer picks technique, spacing and foot, plays in slow motion, steps touch by touch, switches camera and reads coaching points. Football drill viewer built with three.js.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1c3a1f">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=ZCOOL+QingKe+HuangYou&display=swap">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
+</head>
+<body>
+<main id="app">
+  <section id="stage" aria-label="3D 演示">
+    <canvas id="view"></canvas>
+    <p id="load">正在准备球场和球员…</p>
+    <div id="caption" aria-live="polite">
+      <p id="capCount"></p>
+      <p id="capFoot"></p>
+      <p id="capSay"></p>
+    </div>
+    <div id="pip"><span>脚部特写</span></div>
+    <div id="cams" role="group" aria-label="机位"></div>
+    <p id="shout" hidden></p>
+  </section>
+  <section id="bar" aria-label="播放控制">
+    <div id="scrubWrap">
+      <div id="ticks"></div>
+      <input id="scrub" type="range" min="0" max="1000" value="0" aria-label="进度">
+    </div>
+    <div class="row">
+      <button id="prev" aria-label="上一次触球"><svg viewBox="0 0 24 24"><path d="M6 5v14M19 5 9 12l10 7z"/></svg></button>
+      <button id="play" aria-label="播放或暂停"><svg viewBox="0 0 24 24"><path id="playIcon" d="M8 5v14M16 5v14"/></svg></button>
+      <button id="next" aria-label="下一次触球"><svg viewBox="0 0 24 24"><path d="M18 5v14M5 5l10 7-10 7z"/></svg></button>
+      <div id="speeds" role="group" aria-label="速度"></div>
+      <button id="routeBtn" class="chip" aria-pressed="true">路线和脚印</button>
+    </div>
+  </section>
+  <aside id="panel">
+    <h1>足球训练动作库</h1>
+    <nav id="tabs" aria-label="训练"></nav>
+    <div id="opts"></div>
+    <div id="info"></div>
+  </aside>
+</main>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
