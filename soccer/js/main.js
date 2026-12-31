@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { OrbitControls } from "../vendor/OrbitControls.js";
+import { OrbitControls } from "../lib/OrbitControls.js";
 import { bake, FPS } from "./engine.js";
 import { DRILLS, SURFACE_NAMES, buildClip, fill } from "./drills.js";
 import { loadPlayer } from "./player.js";

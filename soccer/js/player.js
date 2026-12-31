@@ -1,6 +1,6 @@
 // Drives the rigged player from a baked clip: two-bone leg IK onto the exact boot poses, plus trunk, arms and gaze.
 import * as THREE from "three";
-import { GLTFLoader } from "../vendor/GLTFLoader.js";
+import { GLTFLoader } from "../lib/GLTFLoader.js";
 import { BODY, FPS, dir, orient, rightOf } from "./engine.js";
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);

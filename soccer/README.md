@@ -1,6 +1,6 @@
 # 足球训练动作库 (/soccer/)
 
-Static page, no build step. three.js r170 is vendored in `vendor/`.
+Static page, no build step. three.js r170 is vendored in `lib/`.
 
 - `js/drills.js`: the drills. Each `build()` returns ball touches (time, foot, boot surface, ball position) plus coaching text. Written for a right-footed player; the foot option mirrors it.
 - `js/engine.js`: turns touches into motion (ball roll, boot contact pose, footsteps, pelvis, trunk, arms, gaze). No rendering, runs in Node.
